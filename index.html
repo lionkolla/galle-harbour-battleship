@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Noto+Sans+Sinhala:wght@500;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style>
 /* VOICE: salty, proud fishermen's rivalry in a busy harbour at dusk.
    IDEA: a 3D dusk harbour under Galle fort; two pier-framed grids floating on the water: lettered rows, numbered columns, painted fishing boats.
@@ -484,6 +485,25 @@ function frame(t){
 }
 
 /* ---------- overlays ---------- */
+/* ---------- online backend: Supabase Realtime (presence). Paste your project URL and anon key here. ---------- */
+const NET_CFG={url:'YOUR_SUPABASE_URL',key:'YOUR_SUPABASE_ANON_KEY'};
+const hasSB=()=>/^https:\/\//.test(NET_CFG.url)&&!NET_CFG.url.includes('YOUR_')&&!NET_CFG.key.includes('YOUR_');
+let sbClient=null;const SB_ME=Math.random().toString(36).slice(2,12)+Date.now().toString(36);
+function sbRoom(){return{
+ async join(id){
+  if(!sbClient)sbClient=window.supabase.createClient(NET_CFG.url,NET_CFG.key,{realtime:{params:{eventsPerSecond:10}}});
+  const ch=sbClient.channel(id,{config:{presence:{key:SB_ME}}});
+  const mine={};let upd=()=>{},lost=()=>{},ok=false;
+  ch.on('presence',{event:'sync'},()=>upd());
+  await new Promise((res,rej)=>{ch.subscribe(async st=>{
+   if(st==='SUBSCRIBED'){if(!ok){ok=true;await ch.track(mine);res()}}
+   else if(ok&&(st==='CHANNEL_ERROR'||st==='TIMED_OUT'||st==='CLOSED'))lost();
+   else if(!ok&&(st==='CHANNEL_ERROR'||st==='TIMED_OUT'))rej(new Error(st))})});
+  return{
+   presence(p){Object.assign(mine,p);return ch.track(mine)},
+   peers(){const st=ch.presenceState(),out=[];for(const k of Object.keys(st)){out.push({peer:k,sameTab:k===SB_ME,kind:'viewer',presence:st[k][0]||{}})}return out},
+   onPeers(u,l){upd=u;lost=l},
+   leave(){return sbClient.removeChannel(ch)}}}}}
 const ov=$('#ov');let netMsg='Checking online…',room=null,R=null,code='';
 function showOv(h){ov.innerHTML=`<div class="card">${h}</div>`;ov.hidden=false}
 function hideOv(){ov.hidden=true}
@@ -527,7 +547,7 @@ async function joinRoom(c){
 function leaveRoom(){if(R){R.leave().catch(()=>{});R=null}menu()}
 function lobby(){if(M.mode!=='online')return;
  showOv(`<h2>Harbour room<span class="si">කාමරය</span></h2><div class="code">${esc(code)}</div>
- <p class="note">Send your friend this page's link and the code. They need to be signed in to claude.ai and have access to the page.</p>
+ <p class="note">Send your friend this page's link and the code.</p>
  <div class="pl"><div><span>${esc(nick)} (you)</span><b class="${meR.ready?'ok':'no'}">${meR.ready?'Ready':'Not ready'}</b></div>
  <div><span>${opp.here?esc(opp.nick):'Waiting for opponent…'}</span><b class="${opp.ready?'ok':'no'}">${opp.here?(opp.ready?'Ready':'Not ready'):''}</b></div></div>
  <div class="row"><button class="btn" data-a="ready">${meR.ready?'Cancel ready':'Ready!'}</button><button class="btn alt" data-a="leave">Leave</button></div>`)}
@@ -545,8 +565,10 @@ function netUpdate(){
 
 /* ---------- boot ---------- */
 menu();requestAnimationFrame(frame);
-(async()=>{try{room=window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){room=null}
- netMsg=room?'Online ready: create a room or enter a friend\'s code.':'Online play works when this page is opened on claude.ai by signed-in players it is shared with. CPU mode works anywhere.';
+(async()=>{
+ if(hasSB()&&window.supabase){room=sbRoom();netMsg='Online ready: create a room or enter a friend\'s code.'}
+ else{try{room=window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){room=null}
+  netMsg=room?'Online ready: create a room or enter a friend\'s code.':'Online play is not set up yet. CPU mode works anywhere.'}
  if(!M.mode)menu()})();
 }
 </script>
