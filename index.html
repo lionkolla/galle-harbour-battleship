@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Galle Harbour Battleship 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Noto+Sans+Sinhala:wght@500;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+/* VOICE: salty, proud fishermen's rivalry in a busy harbour at dusk.
+   IDEA: a 3D dusk harbour under Galle fort; two pier-framed grids floating on the water: lettered rows, numbered columns, painted fishing boats.
+   PICTURE: two sea grids, enemy waters on the left to aim at and your own harbour beside it.
+   COLOUR and TYPE: harbour navy and teal water, pier brown, lantern gold, boat red; Baloo 2 + Noto Sans Sinhala.
+   LAYOUT: one column on phones, two boards side by side on wide screens; overlays for menu, lobby and results. */
+:root{color-scheme:dark;--bg:#0a1822;--panel:#112636;--line:#25465c;--ink:#f6efe0;--dim:#9db6c6;--gold:#ffc23a;--red:#e0402f;--grn:#5cc46a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;background:radial-gradient(130% 60% at 50% 0%,#17405a,var(--bg) 65%);color:var(--ink);font:16px/1.45 "Baloo 2","Noto Sans Sinhala",system-ui,sans-serif;overflow-x:clip}
+.si{font-family:"Noto Sans Sinhala","Baloo 2",sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:14px;min-height:44px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1000px;margin:0 auto;padding:10px 10px 16px;display:flex;flex-direction:column;gap:8px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.top h1{margin:0;font-size:26px;line-height:1.05;font-weight:800}.top h1 b{color:var(--gold)}
+.clock{font-size:22px;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums;min-width:2.5em;text-align:right}
+.status{text-align:center;font-weight:800;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 10px;line-height:1.25}
+.status.you{background:var(--gold);color:#2a1606;border-color:var(--gold)}
+.fleets{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fl{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:5px 10px;display:grid;gap:4px;font-size:13px;color:var(--dim)}
+.fl span{display:flex;gap:6px;flex-wrap:wrap}
+.ch{display:inline-block;height:11px;width:calc(var(--n)*9px);border-radius:6px;box-shadow:inset 0 -3px 0 #0003}
+.ch.x{background:#59626a!important;opacity:.55}
+.stage{position:relative;height:min(64vh,640px);min-height:340px;border-radius:18px;overflow:hidden;box-shadow:0 18px 40px #0009;background:#1a2a52}
+.stage canvas{display:block;width:100%;height:100%;touch-action:manipulation;cursor:crosshair}
+.tag{position:absolute;left:10px;top:10px;background:#08131ccc;border:1px solid var(--line);border-radius:10px;padding:2px 10px;font-weight:800;font-size:14px;pointer-events:none;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vbtn{position:absolute;right:10px;top:10px;background:#08131ccc;border:1px solid var(--line);font-size:14px;padding:0 12px;min-height:40px}
+.vbtn[hidden]{display:none}
+.nogl{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:var(--dim);background:#0a1822}
+.toast{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) scale(.7);background:#08131cee;border:2px solid var(--gold);padding:6px 16px;border-radius:14px;font-weight:800;font-size:19px;opacity:0;transition:.25s;pointer-events:none;text-align:center;max-width:88%;z-index:2}
+.toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.ctl{display:grid;gap:8px;max-width:520px;width:100%;margin:0 auto}
+.tray{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
+.tb{background:var(--panel);border:2px solid var(--line);display:flex;align-items:center;gap:8px;padding:4px 10px;font-size:14px;text-align:left}
+.tb.on{border-color:var(--gold);background:#2a2a14}.tb.done{opacity:.6}
+.hint{text-align:center;font-size:13px;color:var(--dim)}
+.foot{text-align:center;color:var(--dim);font-size:13px}
+.fire{background:linear-gradient(180deg,#f2543f,#b3261e);box-shadow:0 5px 0 #6a160c;font-size:22px;min-height:56px}
+.fire:active{transform:translateY(3px);box-shadow:0 2px 0 #6a160c}
+</style>
+<div class="wrap">
+ <div class="top"><h1>Galle Harbour <b>Battleship 3D</b></h1><span class="clock" id="clock"></span></div>
+ <div class="status" id="status">Open the menu to start</div>
+ <div class="fleets"><div class="fl"><b>Enemy fleet</b><span id="fE"></span></div><div class="fl"><b>Your fleet</b><span id="fM"></span></div></div>
+ <div class="stage" id="stage"><canvas id="cv3" aria-label="3D Galle harbour with two battle grids"></canvas><div class="tag" id="tag"></div><button class="vbtn" id="vbtn" hidden></button><div class="toast" id="toast"></div></div>
+ <div class="ctl" id="ctl"></div>
+ <div class="hint">Tap a square in enemy waters, then press Fire. You get 30 seconds per shot. Use the view button to peek at the other board.</div>
+ <div class="foot">Game By LioNKoLLA</div>
+</div>
+
+<style>
+.ov{position:fixed;inset:0;background:#06111ab8;backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5;overflow:auto}
+.ov[hidden]{display:none}
+.card{width:min(460px,100%);background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:20px;display:grid;gap:12px;box-shadow:0 30px 60px #000a}
+.card h2{margin:0;font-size:34px;line-height:1.05;font-weight:800}.card h2 span{display:block;font-size:20px;color:var(--gold)}
+.card p{margin:0;color:var(--dim)}
+.card label{font-size:14px;color:var(--dim);display:grid;gap:4px}
+.card input{font:inherit;font-size:16px;background:#0a1620;border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:10px 12px;min-height:44px}
+.rules{margin:0;padding-left:18px;color:var(--dim);font-size:14px}
+.btn{background:var(--red);font-weight:800;font-size:18px;padding:8px 14px}.btn.alt{background:#1f3a50}.btn:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 0}
+.seg{display:flex;gap:6px}.seg button{flex:1;background:#1f3a50;font-size:15px}.seg button.on{background:var(--gold);color:#2a1606;font-weight:800}
+.code{font-size:46px;font-weight:800;letter-spacing:.12em;text-align:center;color:var(--gold);line-height:1}
+.pl{display:grid;gap:6px}.pl div{display:flex;justify-content:space-between;gap:8px;background:#0a1620;border-radius:10px;padding:8px 12px}
+.ok{color:#7fe08a}.no{color:var(--dim)}.note{font-size:13px;color:var(--dim)}
+</style>
+<div class="ov" id="ov"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ---------- fleet & grid maths ---------- */
+const N=10,TURN_MS=30000;
+const SH=[{k:0,n:'Big Trawler',len:5},{k:1,n:'Multi-day Boat',len:4},{k:2,n:'Dhoni',len:3},{k:3,n:'Fibreglass Boat',len:3},{k:4,n:'Oru',len:2}];
+const HULL=['#d62a1f','#2f7fd6','#f2b134','#2fae5c','#e9e1c8'];
+const cc=i=>i%N,rr=i=>Math.floor(i/N),coord=i=>String.fromCharCode(65+cc(i))+(rr(i)+1);
+const cellsOf=s=>{const a=[];for(let j=0;j<s.len;j++)a.push(s.c+(s.h?j:j*N));return a};
+const fits=(len,c,h)=>Number.isInteger(c)&&c>=0&&c<100&&(h?cc(c)+len<=N:rr(c)+len<=N);
+function occupied(fleet,except){const o=new Array(100).fill(-1);for(const s of fleet)if(s.c>=0&&s!==except)for(const i of cellsOf(s))o[i]=s.k;return o}
+function canPlace(fleet,s,c,h){if(!fits(s.len,c,h))return false;const o=occupied(fleet,s);for(let j=0;j<s.len;j++)if(o[c+(h?j:j*N)]>=0)return false;return true}
+function randomFleet(rf){for(;;){const f=SH.map(s=>({k:s.k,len:s.len,c:-1,h:1}));let ok=true;for(const s of f){let placed=false;for(let t=0;t<400&&!placed;t++){const h=rf()<.5?1:0,c=Math.floor(rf()*100);if(canPlace(f,s,c,h)){s.c=c;s.h=h;placed=true}}if(!placed){ok=false;break}}if(ok)return f}}
+function resolveShot(fleet,hs,c){const s=fleet.find(s=>cellsOf(s).includes(c));if(!s)return{r:0};hs.add(c);if(cellsOf(s).every(i=>hs.has(i)))return{r:2+s.k,sk:{k:s.k,c:s.c,h:s.h}};return{r:1}}
+function validShip(e){return e&&Number.isInteger(e.k)&&e.k>=0&&e.k<5&&(e.h===0||e.h===1)&&fits(SH[e.k].len,e.c,e.h)}
+function validateFleet(f){if(!Array.isArray(f)||f.length!==5)return null;const out=[];for(let k=0;k<5;k++){const e=f.find(x=>x&&x.k===k);if(!validShip(e))return null;out.push({k,len:SH[k].len,c:e.c,h:e.h})}const o=new Array(100).fill(0);for(const s of out)for(const i of cellsOf(s)){if(o[i])return null;o[i]=1}return out}
+
+/* ---------- audio ---------- */
+let ac=null;function au(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}}
+function tone(f,d,g,w,dl){if(!ac)return;const t=ac.currentTime+(dl||0),o=ac.createOscillator(),gn=ac.createGain();o.type=w||'triangle';o.frequency.value=f;gn.gain.setValueAtTime(g,t);gn.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(gn).connect(ac.destination);o.start(t);o.stop(t+d)}
+function nz(d,f,g){if(!ac)return;const t=ac.currentTime,b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*(1-i/x.length)**2;const s=ac.createBufferSource();s.buffer=b;const l=ac.createBiquadFilter();l.type='lowpass';l.frequency.value=f;const gn=ac.createGain();gn.gain.value=g;s.connect(l).connect(gn).connect(ac.destination);s.start(t)}
+const sfx={ping:()=>tone(1500,.08,.08,'sine'),place:()=>tone(440,.07,.12),splash:()=>nz(.35,900,.5),boom:()=>{nz(.5,500,.9);tone(90,.4,.3,'sawtooth')},sunk:()=>{nz(.6,400,.9);tone(220,.4,.2,'sawtooth');tone(165,.6,.2,'sawtooth',.2)},win:()=>{tone(784,.2,.2);tone(1046,.3,.18,'triangle',.12);tone(1318,.5,.15,'triangle',.24)},lose:()=>tone(110,.7,.3,'sawtooth')};
+
+/* ---------- state ---------- */
+let nick='You';try{nick=localStorage.getItem('galle.nick')||'You'}catch(e){}
+let diff='medium';
+const M={mode:null,id:'',seat:0,first:0,phase:'idle',fleet:[],sel:0,hor:1,hov:-1,aim:-1,tgt:[],mine:[],tgtSunk:[],mySh:[],myRs:[],oppSeen:0,resSeen:0,hs:new Set(),inRes:{},mySk:[],myRsOut:[],hits:0,deadline:0,botAt:0,oFleet:null,win:null,cheat:null,rdy:false,fx:[],wasTurn:false,walk:false};
+const B={fleet:null,hs:new Set(),st:[],left:[]};
+const opp={nick:'Opponent',here:false,ready:false,wasHere:false,pr:{}};const meR={ready:false};
+const isMyTurn=()=>{if(M.phase!=='battle')return false;return M.first===M.seat?M.mySh.length===M.oppSeen:M.oppSeen===M.mySh.length+1};
+function startMatch(id,seat,first){
+ au();Object.assign(M,{id,seat,first,phase:'place',fleet:SH.map(s=>({k:s.k,len:s.len,c:-1,h:1})),sel:0,hor:1,hov:-1,aim:-1,tgt:Array(100).fill(0),mine:Array(100).fill(0),tgtSunk:[],mySh:[],myRs:[],oppSeen:0,resSeen:0,hs:new Set(),inRes:{},mySk:[],myRsOut:[],hits:0,deadline:0,botAt:0,oFleet:null,win:null,cheat:null,rdy:false,fx:[],wasTurn:false,walk:false});
+ if(M.mode==='cpu'){B.fleet=randomFleet(Math.random);B.hs=new Set();B.st=Array(100).fill(0);B.left=SH.map(s=>s.len)}
+ hideOv();layout();renderCtl();render();
+}
+function layout(){V.override=null}
+function pub(){if(!R||M.mode!=='online')return;R.presence({m:M.id,rdy:M.rdy?1:0,sh:M.mySh.slice(),rs:M.myRsOut.slice(),sk:M.mySk.slice(),fl:M.phase==='over'?M.fleet.map(s=>({k:s.k,c:s.c,h:s.h})):null}).catch(()=>{})}
+function toast(t){if(V.ok&&/hit|miss|sank|Splash/.test(t))setTimeout(()=>toastNow(t),FLY);else toastNow(t)}
+let tT=0;function toastNow(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('show'),1900)}
+
+/* ---------- placement ---------- */
+function nextUnplaced(){const i=M.fleet.findIndex(s=>s.c<0);return i<0?-1:i}
+function ready(){if(M.fleet.some(s=>s.c<0))return;M.rdy=true;M.phase='wait';
+ if(M.mode==='cpu'){M.phase='battle';layout()}else pub();renderCtl();render()}
+const cv3=$('#cv3');
+cv3.addEventListener('pointermove',e=>{const p=pick(e);if(M.phase==='place')M.hov=p&&p.b==='M'?p.c:-1;else V.hovT=p&&p.b==='T'?p.c:-1});
+cv3.addEventListener('pointerleave',()=>{M.hov=-1;V.hovT=-1});
+cv3.addEventListener('pointerdown',e=>{const p=pick(e);if(!p)return;if(M.phase==='battle'){if(p.b==='T')aimAt(p.c);return}
+ if(M.phase!=='place'||p.b!=='M')return;au();const c=p.c;M.hov=c;
+ const sel=M.fleet[M.sel];
+ if(sel&&sel.c<0){if(canPlace(M.fleet,sel,c,M.hor)){sel.c=c;sel.h=M.hor;sfx.place();M.sel=Math.max(0,nextUnplaced())}else toast("Can't place there")}
+ else{const o=occupied(M.fleet,null)[c];if(o>=0){const s=M.fleet[o];M.sel=o;M.hor=s.h;s.c=-1;sfx.ping()}}
+ renderCtl();render()});
+
+/* ---------- battle ---------- */
+function aimAt(c){if(M.phase!=='battle')return;au();if(M.tgt[c]!==0){toast('Already fired at '+coord(c));return}M.aim=c;sfx.ping();renderCtl();render()}
+function fire(){
+ if(M.phase!=='battle'||!isMyTurn()||M.aim<0)return;const c=M.aim;if(M.tgt[c]!==0){toast('Already fired there');return}
+ M.aim=-1;M.mySh.push(c);M.deadline=0;
+ if(M.mode==='cpu'){const o=resolveShot(B.fleet,B.hs,c);applyMyResult(M.mySh.length-1,o.r,o.sk||null);M.resSeen++}else pub();
+ renderCtl();render();
+}
+function autoFire(){const un=[];for(let i=0;i<100;i++)if(M.tgt[i]===0)un.push(i);if(!un.length)return;M.aim=un[Math.floor(Math.random()*un.length)];toast('Time up — random shot');fire()}
+function applyMyResult(i,r,sk){
+ const c=M.mySh[i],now=performance.now();M.myRs[i]=r;
+ if(r===0){M.tgt[c]=1;sfx.splash();M.fx.push({b:'T',i:c,t:now,k:'miss'});toast('Splash — miss at '+coord(c))}
+ else{M.tgt[c]=2;M.hits++;
+  if(r>=2&&validShip(sk)&&sk.k===r-2){M.tgtSunk.push(sk);for(const j of cellsOf({len:SH[sk.k].len,c:sk.c,h:sk.h}))M.tgt[j]=3;sfx.sunk();M.fx.push({b:'T',i:c,t:now,k:'sunk'});toast('You sank the '+SH[sk.k].n+'!')}
+  else{sfx.boom();M.fx.push({b:'T',i:c,t:now,k:'hit'});toast('Direct hit at '+coord(c)+'!')}}
+ if(M.tgtSunk.length>=5)endGame(true);
+}
+function incoming(c){
+ const now=performance.now();
+ if(!Number.isInteger(c)||c<0||c>99){M.myRsOut.push(0);return{r:0}}
+ if(M.inRes[c]){M.myRsOut.push(M.inRes[c].r);return M.inRes[c]}
+ const o=resolveShot(M.fleet,M.hs,c);M.inRes[c]=o;M.mine[c]=o.r?2:1;if(o.sk)M.mySk.push(o.sk);M.myRsOut.push(o.r);
+ M.fx.push({b:'M',i:c,t:now,k:o.sk?'sunk':o.r?'hit':'miss'});
+ if(o.sk){sfx.sunk();toast(opp.nick+' sank your '+SH[o.sk.k].n+'!')}else if(o.r){sfx.boom();toast(opp.nick+' hit your boat at '+coord(c)+'!')}else{sfx.splash();toast(opp.nick+' missed at '+coord(c))}
+ return o;
+}
+function processOpp(){
+ const pr=opp.pr;if(M.phase!=='battle'||pr.m!==M.id||!Array.isArray(pr.sh))return;let got=false;
+ while(M.oppSeen<pr.sh.length&&M.phase==='battle'){incoming(pr.sh[M.oppSeen]);M.oppSeen++;got=true}
+ if(got){pub();if(M.mySk.length>=5)endGame(false)}
+}
+function pullResults(){
+ const pr=opp.pr;if(pr.m!==M.id||!Array.isArray(pr.rs))return;
+ while(M.phase==='battle'&&M.resSeen<pr.rs.length&&M.resSeen<M.mySh.length){const i=M.resSeen,r=pr.rs[i];if(!Number.isInteger(r)||r<0||r>6)break;let sk=null;if(r>=2){sk=(Array.isArray(pr.sk)?pr.sk:[]).find(e=>e&&e.k===r-2);if(!sk)break}M.resSeen++;applyMyResult(i,r,sk)}
+}
+function endGame(win){
+ if(M.phase==='over')return;M.phase='over';M.win=win;M.deadline=0;if(M.mode==='cpu')M.oFleet=B.fleet.map(s=>({...s}));
+ pub();layout();renderCtl();render();(win?sfx.win:sfx.lose)();setTimeout(showResult,1500);
+}
+function verify(f){const hs=new Set();for(let i=0;i<M.mySh.length;i++){if(M.myRs[i]===undefined)continue;if(resolveShot(f,hs,M.mySh[i]).r!==M.myRs[i])return false}return true}
+function updateVfy(){const e=$('#vfy');if(!e)return;e.textContent=M.mode==='cpu'?'':M.cheat===null?'Checking the other fleet…':M.cheat==='invalid'?'⚠ The other fleet layout was invalid.':M.cheat?'✔ Fair game: every reported hit and miss matched the revealed fleet.':'⚠ Some of the opponent\'s reported results don\'t match their revealed fleet.'}
+
+/* ---------- CPU opponent ---------- */
+function botPick(){
+ const st=B.st,un=[];for(let i=0;i<100;i++)if(st[i]===0)un.push(i);const rnd=a=>a[Math.floor(Math.random()*a.length)];
+ if(diff==='easy')return rnd(un);
+ const hits=[];for(let i=0;i<100;i++)if(st[i]===2)hits.push(i);
+ if(diff==='medium'){
+  if(hits.length){const cand=[];for(const h of hits)for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const x=cc(h)+dx,y=rr(h)+dy;if(x>=0&&y>=0&&x<N&&y<N&&st[y*N+x]===0)cand.push(y*N+x)}if(cand.length)return rnd(cand)}
+  const par=un.filter(i=>(cc(i)+rr(i))%2===0);return rnd(par.length?par:un)}
+ const sc=new Array(100).fill(0);
+ for(const len of B.left)for(let y=0;y<N;y++)for(let x=0;x<N;x++)for(const h of[1,0]){
+  if(h?x+len>N:y+len>N)continue;let ok=true,cov=0;const idx=[];
+  for(let j=0;j<len;j++){const i=(y+(h?0:j))*N+x+(h?j:0);idx.push(i);if(st[i]===1||st[i]===3){ok=false;break}if(st[i]===2)cov++}
+  if(!ok)continue;const w=cov?Math.pow(12,cov):1;for(const i of idx)if(st[i]===0)sc[i]+=w}
+ let best=0,bi=[];for(const i of un){if(sc[i]>best){best=sc[i];bi=[i]}else if(sc[i]===best&&best>0)bi.push(i)}
+ return bi.length?rnd(bi):rnd(un);
+}
+function botShoot(){
+ const c=botPick(),o=incoming(c);
+ if(o.r===0)B.st[c]=1;else{B.st[c]=2;if(o.sk){for(const j of cellsOf({len:SH[o.sk.k].len,c:o.sk.c,h:o.sk.h}))B.st[j]=3;const li=B.left.indexOf(SH[o.sk.k].len);if(li>=0)B.left.splice(li,1)}}
+ M.oppSeen++;if(M.mySk.length>=5)endGame(false);
+}
+
+/* ---------- 3D harbour (three.js) ---------- */
+const V={ok:!!window.THREE,override:null,auto:'',hovT:-1,touch:false,shake:0,mid:null,want:'B',tagTxt:'',btnTxt:''};
+const BX={T:-7,M:7},FLY=620,SG={};
+let ren,scene,cam,ray,water,wPos,wBase,ptex,hlA,hlH,ghost=null,ghostK=-1,gMat,beamPivot,camPos,camLook,lastT=0;
+const boardPlanes=[],boatsM=[],boatsT=[],markers=new Map(),parts=[],anims=[],landAt=new Map(),bgBoats=[],texts=[];
+function cellPos(b,i){return new THREE.Vector3(BX[b]+cc(i)-4.5,0,rr(i)-4.5)}
+function txtSprite(t,w,h,px,col,scale){const c=document.createElement('canvas');c.width=w;c.height=h;const tx=new THREE.CanvasTexture(c);tx.encoding=THREE.sRGBEncoding;
+ const draw=()=>{const g=c.getContext('2d');g.clearRect(0,0,w,h);g.font=`800 ${px}px "Baloo 2","Noto Sans Sinhala",sans-serif`;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=px*.18;g.strokeStyle='#1a0f08d0';g.strokeText(t,w/2,h/2+px*.06);g.fillStyle=col;g.fillText(t,w/2,h/2+px*.06);tx.needsUpdate=true};
+ draw();texts.push(draw);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,transparent:true,depthWrite:false}));s.scale.set(scale*w/h,scale,1);return s}
+
+/* boats */
+function hullGeo(len,w,h){const L=len*.9,hw=w/2,x0=-L/2,x1=L/2,s=new THREE.Shape();
+ s.moveTo(x0,-hw*.78);s.lineTo(x1-L*.28,-hw);s.quadraticCurveTo(x1-L*.04,-hw*.7,x1,0);s.quadraticCurveTo(x1-L*.04,hw*.7,x1-L*.28,hw);s.lineTo(x0,hw*.78);s.closePath();
+ const g=new THREE.ExtrudeGeometry(s,{depth:h,bevelEnabled:true,bevelThickness:.05,bevelSize:.04,bevelSegments:1,curveSegments:6});g.rotateX(-Math.PI/2);return g}
+function sail(g,x,y,hgt,wid,col){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,hgt,0,wid,hgt*.15,0],3));geo.computeVertexNormals();
+ const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:col,side:THREE.DoubleSide,roughness:.9}));m.position.set(x,y,0);m.castShadow=true;g.add(m)}
+function makeBoat(k){
+ const len=SH[k].len,g=new THREE.Group();g.rotation.order='YXZ';
+ const mt=c=>new THREE.MeshStandardMaterial({color:c,roughness:.65,flatShading:true});
+ const add=(geo,m,x,y,z,ry,rz)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);if(ry)o.rotation.y=ry;if(rz)o.rotation.z=rz;o.castShadow=true;o.receiveShadow=true;g.add(o);return o};
+ const oru=k===4,w=oru?.3:.66,h=oru?.24:.34,base=-.14,top=base+h;
+ add(hullGeo(len,w,h),mt(HULL[k]),0,base,0);
+ add(new THREE.BoxGeometry(len*.66,.05,w*.62),mt(0xa77d4f),-len*.04,top+.03,0);
+ const wm=mt(0xffffff);for(const z of[w*.46,-w*.46])add(new THREE.BoxGeometry(len*.5,.05,.03),wm,-len*.1,base+h*.72,z);
+ if(oru){const wood=mt(0x6b4a2a);
+  add(new THREE.CylinderGeometry(.06,.06,len*.75,8),wood,0,-.02,-.78,0,Math.PI/2);
+  for(const x of[-len*.2,len*.2])add(new THREE.BoxGeometry(.05,.05,.85),wood,x,top+.04,-.4);
+  add(new THREE.CylinderGeometry(.025,.03,1,6),wood,.05,top+.5,0);sail(g,.05,top+.1,.9,.55,0xe9dcb8)}
+ else if(k===2){const wood=mt(0x6b4a2a);add(new THREE.CylinderGeometry(.04,.05,1.5,6),wood,.1,top+.75,0);sail(g,.1,top+.15,1.35,1.1,0xf1e4c4);
+  add(new THREE.BoxGeometry(.5,.25,w*.55),mt(0x7a4b2a),-len*.3,top+.14,0)}
+ else{const cab=k===3?.55:k===1?.9:1.05,cx=-len*.22;
+  add(new THREE.BoxGeometry(cab,.5,w*.62),mt(0xf5f1e6),cx,top+.27,0);
+  add(new THREE.BoxGeometry(cab*.92,.12,w*.64),mt(0x23384a),cx,top+.38,0);
+  add(new THREE.BoxGeometry(cab*1.1,.06,w*.72),mt(k===1?0x2f7fd6:0xd62a1f),cx,top+.55,0);
+  if(k<2){const pole=mt(0x3a2a1a);add(new THREE.CylinderGeometry(.04,.05,1.3,6),pole,len*.16,top+.65,0);add(new THREE.BoxGeometry(.34,.2,.02),mt(0xf2b134),len*.16+.18,top+1.18,0)}
+  if(k===0){const pole=mt(0x3a2a1a);for(const s of[1,-1]){const b=add(new THREE.CylinderGeometry(.025,.025,1.5,5),pole,len*.16,top+.55,s*.5);b.rotation.x=s*.95}
+   add(new THREE.BoxGeometry(.6,.18,.42),mt(0x2f6a4a),len*.3,top+.12,0)}
+  if(k===1)for(const z of[.13,-.13])add(new THREE.CylinderGeometry(.11,.11,.26,10),mt(0x2a64c8),len*.28,top+.16,z);
+  if(k===3)add(new THREE.BoxGeometry(.18,.42,.16),mt(0x222222),-len*.45-.04,top,0)}
+ return g}
+function darken(g,on){g.userData.dark=on;g.traverse(o=>{if(!o.isMesh)return;const m=o.material;if(!m.userData.orig)m.userData.orig=m.color.clone();m.color.copy(m.userData.orig);if(on)m.color.multiplyScalar(.28)})}
+function setBoat(g,b,k,c,h,sunk,t){
+ const len=SH[k].len,x=cc(c)+(h?(len-1)/2:0),z=rr(c)+(h?0:(len-1)/2),ud=g.userData,key=b+c+'_'+h;
+ if(ud.key!==key){ud.key=key;ud.sink=0}
+ if(sunk!==!!ud.dark)darken(g,sunk);
+ ud.sink+=((sunk?1:0)-ud.sink)*.025;
+ g.position.set(BX[b]+x-4.5,Math.sin(t/700+k*1.7)*.035-ud.sink*.34,z-4.5);
+ g.rotation.y=h?0:-Math.PI/2;g.rotation.z=Math.sin(t/900+k)*.03+ud.sink*.2;g.rotation.x=Math.sin(t/1100+k*2)*.03+ud.sink*.14}
+function syncBoats(t){
+ for(const s of M.fleet){let g=boatsM[s.k];if(!g){g=boatsM[s.k]=makeBoat(s.k);scene.add(g)}g.visible=s.c>=0;if(g.visible)setBoat(g,'M',s.k,s.c,s.h,cellsOf(s).every(i=>M.hs.has(i)),t)}
+ for(let k=0;k<5;k++)if(!M.fleet[k]&&boatsM[k])boatsM[k].visible=false;
+ const en=new Map();for(const e of M.tgtSunk)en.set(e.k,{c:e.c,h:e.h,sunk:true});
+ if(M.phase==='over'&&M.oFleet)for(const s of M.oFleet)if(!en.has(s.k))en.set(s.k,{c:s.c,h:s.h,sunk:false});
+ for(let k=0;k<5;k++){let g=boatsT[k];if(!g){g=boatsT[k]=makeBoat(k);scene.add(g)}const e=en.get(k);g.visible=!!e;if(e)setBoat(g,'T',k,e.c,e.h,e.sunk,t)}}
+function syncGhost(){
+ const s=M.fleet[M.sel],show=M.phase==='place'&&M.hov>=0&&!V.touch&&s&&s.c<0;
+ if(!show){if(ghost)ghost.visible=false;return}
+ if(ghostK!==s.k){if(ghost)scene.remove(ghost);ghost=makeBoat(s.k);ghost.traverse(o=>{if(o.isMesh){o.material=gMat;o.castShadow=false}});scene.add(ghost);ghostK=s.k}
+ const len=s.len,x=cc(M.hov)+(M.hor?(len-1)/2:0),z=rr(M.hov)+(M.hor?0:(len-1)/2);
+ gMat.color.set(canPlace(M.fleet,s,M.hov,M.hor)?0x7dffa0:0xff4a3a);ghost.visible=true;ghost.position.set(BX.M+x-4.5,.06,z-4.5);ghost.rotation.y=M.hor?0:-Math.PI/2}
+
+/* markers & effects */
+function mkMiss(){const g=new THREE.Group();
+ const b=new THREE.Mesh(SG.buoy,SG.buoyM);b.position.y=.14;b.castShadow=true;g.add(b);
+ const tp=new THREE.Mesh(SG.ball,SG.ballM);tp.position.y=.32;g.add(tp);
+ const r=new THREE.Mesh(SG.ring,SG.ringM);r.rotation.x=-Math.PI/2;r.position.y=.12;g.add(r);
+ const ph=Math.random()*6;g.userData.upd=t=>{g.position.y=Math.sin(t/600+ph)*.03;g.rotation.z=Math.sin(t/800+ph)*.08};return g}
+function mkFire(){const g=new THREE.Group();
+ const sc=new THREE.Mesh(SG.disc,SG.scorch);sc.rotation.x=-Math.PI/2;sc.position.y=.13;g.add(sc);
+ const o=new THREE.Mesh(SG.cone,SG.fireO);o.position.y=.42;g.add(o);const y=new THREE.Mesh(SG.cone2,SG.fireY);y.position.y=.34;g.add(y);
+ const ph=Math.random()*6;let next=0;
+ g.userData.upd=t=>{const f=1+Math.sin(t/90+ph)*.15+Math.sin(t/37+ph)*.08;o.scale.set(1,f,1);y.scale.set(1,2-f,1);o.rotation.y=t/400;
+  if(t>next){next=t+280+Math.random()*260;const p=g.position.clone();p.y=.8;
+   spawnPart(p,{col:0x2e2a28,size:.35,vel:new THREE.Vector3((Math.random()-.5)*.3,.9+Math.random()*.4,(Math.random()-.5)*.3),life:2.2,grow:3,op:.5});
+   if(Math.random()<.5)spawnPart(p.setY(.5),{col:0xffa23a,size:.18,vel:new THREE.Vector3((Math.random()-.5)*.4,1.2,(Math.random()-.5)*.4),life:.6,add:true})}};
+ return g}
+function syncMarkers(now){
+ const want=new Set();
+ for(const[b,arr]of[['M',M.mine],['T',M.tgt]])for(let i=0;i<100;i++){const v=arr[i];if(!v)continue;const key=b+i+(v===1?'m':'h'),la=landAt.get(b+i);
+  if(la&&now<la)continue;want.add(key);
+  if(!markers.has(key)){const m=v===1?mkMiss():mkFire(),p=cellPos(b,i);m.position.set(p.x,0,p.z);scene.add(m);markers.set(key,m)}}
+ for(const[key,m]of markers)if(!want.has(key)){scene.remove(m);markers.delete(key)}
+ for(const m of markers.values())m.userData.upd(now)}
+function spawnPart(p,o){if(parts.length>520)return;
+ const m=new THREE.SpriteMaterial({map:ptex,color:o.col,transparent:true,opacity:o.op??1,depthWrite:false,blending:o.add?THREE.AdditiveBlending:THREE.NormalBlending});
+ const s=new THREE.Sprite(m);s.position.copy(p);s.scale.setScalar(o.size);scene.add(s);
+ parts.push({s,v:o.vel.clone(),life:o.life,age:0,size:o.size,grow:o.grow||0,grav:o.grav||0,op:o.op??1})}
+function updParts(dt){for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.age+=dt;const a=q.age/q.life;
+ if(a>=1){scene.remove(q.s);q.s.material.dispose();parts.splice(i,1);continue}
+ q.v.y-=q.grav*dt;q.s.position.addScaledVector(q.v,dt);q.s.scale.setScalar(q.size*(1+q.grow*a));q.s.material.opacity=q.op*(1-a)}}
+function ringFx(p){const m=new THREE.Mesh(SG.ring,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false}));
+ m.rotation.x=-Math.PI/2;m.position.set(p.x,.14,p.z);scene.add(m);const t0=performance.now();
+ anims.push(now=>{const a=(now-t0)/900;if(a>=1){scene.remove(m);m.material.dispose();return false}m.scale.setScalar(1+a*4);m.material.opacity=.8*(1-a);return true})}
+function impact(p,k){p=p.clone();p.y=.2;
+ if(k==='miss'){for(let j=0;j<26;j++)spawnPart(p,{col:0xe8f6ff,size:.2+Math.random()*.2,vel:new THREE.Vector3((Math.random()-.5)*2,3+Math.random()*3,(Math.random()-.5)*2),life:.9,grav:9,op:.9});ringFx(p)}
+ else{const big=k==='sunk';
+  for(let j=0;j<(big?55:30);j++)spawnPart(p,{col:j%3?0xff7a1f:0xffd23a,size:.3+Math.random()*.4,vel:new THREE.Vector3((Math.random()-.5)*4,2+Math.random()*4,(Math.random()-.5)*4),life:.7,grav:6,add:true});
+  for(let j=0;j<(big?16:8);j++)spawnPart(p,{col:0x3a3530,size:.5,vel:new THREE.Vector3((Math.random()-.5),1+Math.random()*1.5,(Math.random()-.5)),life:1.8,grow:2.5,op:.7});
+  ringFx(p);V.shake=big?.7:.35}}
+function spawnShot(f,now){
+ const b=f.b,to=cellPos(b,f.i),from=new THREE.Vector3(b==='T'?BX.M-5.6:BX.T+5.6,.9,4.6);
+ landAt.set(b+f.i,now+FLY);const m=new THREE.Mesh(SG.shell,SG.shellM);m.position.copy(from);scene.add(m);
+ for(let j=0;j<8;j++)spawnPart(from,{col:0xffb347,size:.4,vel:new THREE.Vector3(Math.random()-.5,Math.random()*1.5,Math.random()-.5).multiplyScalar(1.5),life:.35,add:true});
+ const arc=4+from.distanceTo(to)*.15;
+ anims.push(t=>{const a=Math.min(1,(t-now)/FLY);m.position.lerpVectors(from,to,a);m.position.y+=Math.sin(a*Math.PI)*arc;
+  if(Math.random()<.8)spawnPart(m.position,{col:0xd8d0c4,size:.22,vel:new THREE.Vector3(0,.2,0),life:.45,grow:1.4,op:.55});
+  if(a>=1){scene.remove(m);impact(to,f.k);return false}return true})}
+function mkHL(col,fillOp){const g=new THREE.Group(),m=new THREE.MeshBasicMaterial({color:col});
+ for(const[w,d,x,z]of[[1,.08,0,-.46],[1,.08,0,.46],[.08,1,-.46,0],[.08,1,.46,0]]){const e=new THREE.Mesh(new THREE.BoxGeometry(w,.06,d),m);e.position.set(x,0,z);g.add(e)}
+ const f=new THREE.Mesh(new THREE.PlaneGeometry(.92,.92),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:fillOp,depthWrite:false}));f.rotation.x=-Math.PI/2;g.add(f);
+ g.visible=false;scene.add(g);return g}
+
+/* scenery: Galle fort ramparts, lighthouse, clock tower, palms */
+function palm(x,y,z,s){const g=new THREE.Group();g.position.set(x,y,z);g.scale.setScalar(s);g.rotation.y=x;
+ const tr=new THREE.MeshStandardMaterial({color:0x7a5a3a,flatShading:true}),lf=new THREE.MeshStandardMaterial({color:0x3c8a3a,side:THREE.DoubleSide,flatShading:true});
+ let px=0,py=0;for(let i=0;i<6;i++){const c=new THREE.Mesh(new THREE.CylinderGeometry(.14,.18,1,6),tr);c.position.set(px,py+.5,0);c.rotation.z=-.06*i;g.add(c);px+=.07*i;py+=.97}
+ for(let i=0;i<7;i++){const p=new THREE.Group();p.position.set(px,py,0);const l=new THREE.Mesh(new THREE.PlaneGeometry(2,.45),lf);l.position.x=1;l.rotation.x=Math.PI/2;p.add(l);p.rotation.set(0,i/7*Math.PI*2,-.5);g.add(p)}
+ scene.add(g)}
+function scenery(){
+ const mt=(c,r)=>new THREE.MeshStandardMaterial({color:c,roughness:r??1,flatShading:true});
+ const stone=mt(0x9a8a72),grass=mt(0x3f7a3a),white=mt(0xf3efe6,.6);
+ const box=(w,h,d,m,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.receiveShadow=true;scene.add(o);return o};
+ box(100,3.4,4,stone,0,1.1,-26);box(100,.3,10,grass,0,2.95,-30);
+ for(let x=-48;x<=48;x+=2.2)box(1.1,.7,.8,stone,x,3.1,-24.3);
+ const bas=new THREE.Mesh(new THREE.CylinderGeometry(4.2,4.6,3.6,8),stone);bas.position.set(-20,1.2,-24.5);scene.add(bas);
+ const lx=15,lz=-29;const tw=new THREE.Mesh(new THREE.CylinderGeometry(.75,1.1,9,16),white);tw.position.set(lx,7.5,lz);tw.castShadow=true;scene.add(tw);
+ const gal=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,.25,16),mt(0x30343a));gal.position.set(lx,12.1,lz);scene.add(gal);
+ const lan=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,.9,12),new THREE.MeshBasicMaterial({color:0xffe9a0}));lan.position.set(lx,12.7,lz);scene.add(lan);
+ const dome=new THREE.Mesh(new THREE.SphereGeometry(.64,12,8,0,Math.PI*2,0,Math.PI/2),mt(0x2a2e33));dome.position.set(lx,13.15,lz);scene.add(dome);
+ const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:ptex,color:0xffd77a,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));glow.scale.setScalar(5);glow.position.set(lx,12.7,lz);scene.add(glow);
+ beamPivot=new THREE.Group();beamPivot.position.set(lx,12.7,lz);const bg=new THREE.ConeGeometry(2.6,30,20,1,true);bg.translate(0,-15,0);bg.rotateZ(Math.PI/2);
+ beamPivot.add(new THREE.Mesh(bg,new THREE.MeshBasicMaterial({color:0xfff0b0,transparent:true,opacity:.09,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide})));scene.add(beamPivot);
+ box(2.2,6,2.2,mt(0xe9dcc0),-6,6,-29);const roof=new THREE.Mesh(new THREE.ConeGeometry(1.75,1.6,4),mt(0xa8452c));roof.rotation.y=Math.PI/4;roof.position.set(-6,9.8,-29);scene.add(roof);
+ const face=new THREE.Mesh(new THREE.CircleGeometry(.6,16),new THREE.MeshBasicMaterial({color:0xfff6dc}));face.position.set(-6,7.8,-27.88);scene.add(face);
+ const cols=[0xf1e3b8,0xe8c46a,0xf5f1e6,0xd9b48a,0xe6d2a8];
+ [-40,-32,-25,-13,-1,4,22,30,38].forEach((x,i)=>{const h=2+(i%3)*.5;box(3.2,h,3,mt(cols[i%5]),x,3.1+h/2,-31);const r=new THREE.Mesh(new THREE.ConeGeometry(2.45,1.3,4),mt(0xa8452c));r.rotation.y=Math.PI/4;r.scale.z=.9;r.position.set(x,3.1+h+.65,-31);scene.add(r)});
+ [[-36,-27.5,1.1],[-28,-28,.9],[-17,-29,1.2],[-10,-27.5,1],[8,-28,1.1],[19,-27.5,.95],[27,-28.5,1.2],[34,-27.5,1],[44,-28,1.1]].forEach(([x,z,s])=>palm(x,3.1,z,s));
+ for(const[x,z,r,h]of[[-50,-70,22,16],[-15,-80,26,20],[25,-75,24,15],[60,-68,20,13]]){const c=new THREE.Mesh(new THREE.ConeGeometry(r,h,7),mt(0x2e5a3a));c.position.set(x,h/2-1,z);scene.add(c)}
+ const sun=new THREE.Sprite(new THREE.SpriteMaterial({map:ptex,color:0xffd38a,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));sun.scale.setScalar(22);sun.position.set(-60,12,-110);scene.add(sun);
+ [[-26,-14],[-15,-18],[3,-16],[21,-17],[30,-12],[-31,-6],[31,5],[-31,8]].forEach(([x,z],j)=>{const b=makeBoat(j%5);b.position.set(x,0,z);b.rotation.y=j*1.3;b.scale.setScalar(.9);scene.add(b);bgBoats.push(b)})}
+
+function init3(){
+ const cv=$('#cv3');
+ ren=new THREE.WebGLRenderer({canvas:cv,antialias:true});ren.setPixelRatio(Math.min(2,devicePixelRatio||1));ren.outputEncoding=THREE.sRGBEncoding;
+ ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;
+ scene=new THREE.Scene();
+ const sc=document.createElement('canvas');sc.width=4;sc.height=256;const sx=sc.getContext('2d'),gr=sx.createLinearGradient(0,0,0,256);
+ gr.addColorStop(0,'#14244a');gr.addColorStop(.45,'#6b4a7e');gr.addColorStop(.75,'#e07a62');gr.addColorStop(1,'#f6b46a');sx.fillStyle=gr;sx.fillRect(0,0,4,256);
+ const st=new THREE.CanvasTexture(sc);st.encoding=THREE.sRGBEncoding;scene.background=st;scene.fog=new THREE.Fog(0xd88a6e,48,125);
+ cam=new THREE.PerspectiveCamera(42,1,.1,300);camPos=new THREE.Vector3(0,26,26);camLook=new THREE.Vector3();ray=new THREE.Raycaster();
+ scene.add(new THREE.HemisphereLight(0xffd9b0,0x1d3a55,.8));
+ const sun=new THREE.DirectionalLight(0xffc89a,1.15);sun.position.set(-14,24,16);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+ Object.assign(sun.shadow.camera,{left:-20,right:20,top:12,bottom:-12,near:1,far:80});sun.shadow.camera.updateProjectionMatrix();scene.add(sun,sun.target);
+ const pc=document.createElement('canvas');pc.width=pc.height=64;const px=pc.getContext('2d'),rg=px.createRadialGradient(32,32,0,32,32,32);
+ rg.addColorStop(0,'#fff');rg.addColorStop(.4,'#ffffffaa');rg.addColorStop(1,'#fff0');px.fillStyle=rg;px.fillRect(0,0,64,64);ptex=new THREE.CanvasTexture(pc);
+ const wg=new THREE.PlaneGeometry(220,220,90,90);wg.rotateX(-Math.PI/2);
+ water=new THREE.Mesh(wg,new THREE.MeshStandardMaterial({color:0x1c6a8a,roughness:.28,metalness:.15,flatShading:true}));water.receiveShadow=true;scene.add(water);
+ wPos=wg.attributes.position;wBase=Float32Array.from(wPos.array);
+ Object.assign(SG,{buoy:new THREE.CylinderGeometry(.13,.16,.28,10),buoyM:new THREE.MeshStandardMaterial({color:0xf4f4f0,roughness:.5}),ball:new THREE.SphereGeometry(.09,8,6),ballM:new THREE.MeshBasicMaterial({color:0x7fd7ff}),
+  ring:new THREE.RingGeometry(.22,.3,24),ringM:new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,side:THREE.DoubleSide,depthWrite:false}),
+  disc:new THREE.CircleGeometry(.36,16),scorch:new THREE.MeshBasicMaterial({color:0x111111,transparent:true,opacity:.5,depthWrite:false}),
+  cone:new THREE.ConeGeometry(.2,.6,8),cone2:new THREE.ConeGeometry(.12,.38,8),fireO:new THREE.MeshBasicMaterial({color:0xff6a1f,transparent:true,opacity:.92}),fireY:new THREE.MeshBasicMaterial({color:0xffd23a}),
+  shell:new THREE.SphereGeometry(.14,10,8),shellM:new THREE.MeshBasicMaterial({color:0x26221e})});
+ gMat=new THREE.MeshBasicMaterial({color:0x7dffa0,transparent:true,opacity:.55,depthWrite:false});
+ for(const b of['T','M']){const x0=BX[b],wood=new THREE.MeshStandardMaterial({color:0x6b4426,roughness:.9,flatShading:true});
+  const beam=(w,d,x,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,.35,d),wood);m.position.set(x,.14,z);m.castShadow=m.receiveShadow=true;scene.add(m)};
+  beam(11.2,.6,x0,-5.3);beam(11.2,.6,x0,5.3);beam(.6,10,x0-5.3,0);beam(.6,10,x0+5.3,0);
+  for(const[sx2,sz]of[[-1,-1],[1,-1],[-1,1],[1,1]]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.24,.26,1.6,8),wood);p.position.set(x0+sx2*5.3,-.3,sz*5.3);p.castShadow=true;scene.add(p)}
+  const pl=new THREE.Mesh(new THREE.PlaneGeometry(10,10),new THREE.MeshBasicMaterial({color:b==='T'?0x0b3550:0x0f4a5a,transparent:true,opacity:.38,depthWrite:false}));
+  pl.rotation.x=-Math.PI/2;pl.position.set(x0,.1,0);pl.userData.b=b;scene.add(pl);boardPlanes.push(pl);
+  const pts=[];for(let i=0;i<=10;i++)pts.push(x0-5+i,.13,-5,x0-5+i,.13,5,x0-5,.13,-5+i,x0+5,.13,-5+i);
+  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+  scene.add(new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.35})));
+  for(let i=0;i<10;i++){const a=txtSprite(String.fromCharCode(65+i),64,64,44,'#f4e6c8',.6);a.position.set(x0-4.5+i,.55,-5.3);scene.add(a);const n=txtSprite(String(i+1),64,64,40,'#f4e6c8',.6);n.position.set(x0-5.3,.55,-4.5+i);scene.add(n)}
+  const sign=txtSprite(b==='T'?'ENEMY WATERS':'YOUR HARBOUR',512,96,64,b==='T'?'#ff8a6a':'#ffc23a',1.1);sign.position.set(x0,1.5,-6.1);scene.add(sign)}
+ hlA=mkHL(0xffc23a,.3);const lz=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,4,6),new THREE.MeshBasicMaterial({color:0xffc23a,transparent:true,opacity:.45,blending:THREE.AdditiveBlending,depthWrite:false}));lz.position.y=2;hlA.add(lz);
+ hlH=mkHL(0xffffff,.12);
+ scenery();
+ const fit=()=>{const r=cv.getBoundingClientRect();if(!r.width)return;ren.setSize(r.width,r.height,false);cam.aspect=r.width/Math.max(1,r.height);cam.updateProjectionMatrix()};
+ new ResizeObserver(fit).observe(cv);fit();
+ if(document.fonts)document.fonts.ready.then(()=>texts.forEach(d=>d()));
+ for(const k of['splash','boom','sunk']){const f=sfx[k];sfx[k]=()=>{tone(70,.2,.3,'sine');nz(.12,1800,.15);setTimeout(f,FLY)}}
+}
+function pick(e){if(!V.ok)return null;V.touch=!!e.pointerType&&e.pointerType!=='mouse';const r=$('#cv3').getBoundingClientRect();
+ ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),cam);
+ const h=ray.intersectObjects(boardPlanes)[0];if(!h)return null;const b=h.object.userData.b,x=Math.floor(h.point.x-(BX[b]-5)),z=Math.floor(h.point.z+5);
+ return x<0||x>9||z<0||z>9?null:{b,c:z*N+x}}
+function updWater(t){const a=wPos.array;for(let i=0;i<a.length;i+=3){const x=wBase[i],z=wBase[i+2];a[i+1]=Math.sin(x*.45+t*1.1)*.06+Math.cos(z*.38+t*.9)*.06+Math.sin((x+z)*.2+t*.6)*.05-.08}
+ wPos.needsUpdate=true;water.geometry.computeVertexNormals()}
+function updCam(dt,now){
+ const auto=M.phase==='battle'?(isMyTurn()?'T':'M'):(M.phase==='over'||M.phase==='idle')?'B':'M';
+ if(auto!==V.auto){V.auto=auto;V.override=null}
+ const want=V.override||auto;V.want=want;
+ const vf=cam.fov*Math.PI/180,hf=2*Math.atan(Math.tan(vf/2)*cam.aspect),halfW=want==='B'?13.8:6.5;
+ const d=Math.max(halfW/Math.tan(hf/2),7/Math.tan(vf/2))*1.06;
+ const look=new THREE.Vector3(want==='B'?0:BX[want],0,.7),pos=look.clone().addScaledVector(new THREE.Vector3(0,1.25,1).normalize(),d);
+ if(M.phase==='idle')pos.x+=Math.sin(now/5000)*7;
+ const k=1-Math.pow(.03,dt);camPos.lerp(pos,k);camLook.lerp(look,k);cam.position.copy(camPos);
+ if(V.shake>0){cam.position.x+=(Math.random()-.5)*V.shake;cam.position.y+=(Math.random()-.5)*V.shake;V.shake=Math.max(0,V.shake-dt*1.4)}
+ cam.lookAt(camLook)}
+function draw3(t){
+ if(!V.ok)return;const now=performance.now(),dt=Math.min(.05,(t-lastT)/1000||.016);lastT=t;
+ if(V.mid!==M.id){V.mid=M.id;landAt.clear();V.hovT=-1}
+ for(const f of M.fx)if(!f.s3){f.s3=1;spawnShot(f,now)}
+ updWater(t/1000);syncBoats(t);syncGhost();syncMarkers(now);
+ for(let i=anims.length-1;i>=0;i--)if(!anims[i](now,dt))anims.splice(i,1);
+ updParts(dt);
+ bgBoats.forEach((b,i)=>{b.position.y=Math.sin(t/800+i)*.05;b.rotation.z=Math.sin(t/1000+i)*.05});
+ beamPivot.rotation.y=t/2600;
+ const bt=M.phase==='battle';
+ hlA.visible=bt&&M.aim>=0;if(hlA.visible){const p=cellPos('T',M.aim);hlA.position.set(p.x,.17,p.z);hlA.scale.setScalar(1+Math.sin(t/160)*.06)}
+ hlH.visible=bt&&isMyTurn()&&!V.touch&&V.hovT>=0&&V.hovT!==M.aim&&M.tgt[V.hovT]===0;if(hlH.visible){const p=cellPos('T',V.hovT);hlH.position.set(p.x,.16,p.z)}
+ updCam(dt,now);
+ const tag=V.want==='T'?'Enemy waters · '+opp.nick:V.want==='M'?'Your harbour · '+nick:'Galle Harbour';if(tag!==V.tagTxt){V.tagTxt=tag;$('#tag').textContent=tag}
+ const vb=$('#vbtn'),showB=bt||M.phase==='over',bx=V.want==='T'?'👁 View your harbour':'👁 View enemy waters';vb.hidden=!showB;if(bx!==V.btnTxt){V.btnTxt=bx;vb.textContent=bx}
+ ren.render(scene,cam)}
+if(V.ok){try{init3()}catch(e){V.ok=false;console.error(e)}}
+if(!V.ok)$('#stage').insertAdjacentHTML('beforeend','<div class="nogl">3D could not start on this device (WebGL or the 3D library is unavailable). Try another browser.</div>');
+$('#vbtn').addEventListener('click',()=>{au();V.override=V.want==='T'?'M':'T'});
+
+/* ---------- ui ---------- */
+function chips(f,sunkFn){return SH.map(s=>`<i class="ch ${sunkFn(s)?'x':''}" title="${s.n}" style="--n:${s.len};background:${HULL[s.k]}"></i>`).join('')}
+function statusText(){
+ switch(M.phase){
+  case'place':return M.fleet.every(s=>s.c>=0)?'Fleet in position — press Ready for battle':'Pick a boat, then tap the water to place it';
+  case'wait':return 'Waiting for '+opp.nick+' to launch their fleet…';
+  case'battle':return isMyTurn()?(M.aim>=0?'Aiming at '+coord(M.aim)+' — fire!':'Your turn — tap a square in enemy waters'):opp.nick+' is taking aim…';
+  case'over':return M.win?'Harbour secured — you win!':'Your fleet is lost';
+ }return 'Open the menu to start'}
+function render(){
+ 
+ const s=$('#status');s.textContent=statusText();s.classList.toggle('you',M.phase==='battle'&&isMyTurn());
+ $('#fE').innerHTML=chips(M.fleet,sh=>M.tgtSunk.some(e=>e.k===sh.k));
+ $('#fM').innerHTML=chips(M.fleet,sh=>sh.c>=0&&cellsOf(sh).every(i=>M.hs.has(i)));
+ const left=M.phase==='battle'&&isMyTurn()&&M.deadline?Math.max(0,Math.ceil((M.deadline-performance.now())/1000)):0;$('#clock').textContent=left?left+'s':'';
+}
+const ctl=$('#ctl');
+function renderCtl(){
+ if(M.phase==='place'){const all=M.fleet.every(s=>s.c>=0);
+  ctl.innerHTML=`<div class="tray">${SH.map(s=>`<button class="tb ${M.sel===s.k?'on':''} ${M.fleet[s.k].c>=0?'done':''}" data-s="${s.k}"><i class="ch" style="--n:${s.len};background:${HULL[s.k]}"></i><span>${s.n}</span></button>`).join('')}</div>
+  <div class="row"><button class="btn alt" data-a="rot">${M.hor?'Horizontal ↔':'Vertical ↕'}</button><button class="btn alt" data-a="rand">Random</button><button class="btn alt" data-a="clr">Clear</button></div>
+  <button class="btn" data-a="ready" ${all?'':'disabled'}>Ready for battle</button>`}
+ else if(M.phase==='wait')ctl.innerHTML='<p class="note" style="text-align:center">Fleet launched. Waiting for the other captain…</p>';
+ else if(M.phase==='battle'){const my=isMyTurn();ctl.innerHTML=`<button class="btn fire" data-a="fire" ${my&&M.aim>=0?'':'disabled'}>${my?(M.aim>=0?'Fire at '+coord(M.aim)+'!':'Tap a square to aim'):'Wait for your turn'}</button>`}
+ else if(M.phase==='over')ctl.innerHTML='<button class="btn alt" data-a="results">Show results</button>';
+ else ctl.innerHTML='';
+}
+ctl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;au();
+ if(b.dataset.s!=null){const k=+b.dataset.s,s=M.fleet[k];M.sel=k;if(s.c>=0){M.hor=s.h;s.c=-1}renderCtl();render();return}
+ const a=b.dataset.a;
+ if(a==='rot'){M.hor^=1;renderCtl()}
+ else if(a==='rand'){M.fleet=randomFleet(Math.random);M.sel=0;sfx.place();renderCtl();render()}
+ else if(a==='clr'){M.fleet.forEach(s=>s.c=-1);M.sel=0;renderCtl();render()}
+ else if(a==='ready')ready();
+ else if(a==='fire')fire();
+ else if(a==='results')showResult()});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
+ if(M.phase==='place'&&(e.key==='r'||e.key==='R')){M.hor^=1;renderCtl()}
+ if(M.phase==='battle'&&isMyTurn()){let a=M.aim<0?44:M.aim;
+  if(e.key==='ArrowLeft'&&cc(a)>0)a--;else if(e.key==='ArrowRight'&&cc(a)<9)a++;else if(e.key==='ArrowUp'&&rr(a)>0)a-=N;else if(e.key==='ArrowDown'&&rr(a)<9)a+=N;
+  else if(e.key==='Enter'||e.key===' '){e.preventDefault();fire();return}else return;
+  e.preventDefault();M.aim=a;sfx.ping();renderCtl();render()}});
+
+/* ---------- loop ---------- */
+let rT=0;
+function frame(t){
+ const now=performance.now();
+ if(M.phase==='wait'&&M.mode==='online'&&opp.pr.m===M.id&&opp.pr.rdy===1){M.phase='battle';layout();renderCtl()}
+ if(M.phase==='battle'){
+  if(M.mode==='online'){processOpp();pullResults()}
+  if(M.phase==='battle'){
+   const my=isMyTurn();
+   if(my!==M.wasTurn){M.wasTurn=my;M.deadline=my?now+TURN_MS:0;renderCtl()}
+   if(M.mode==='cpu'&&!my){if(!M.botAt)M.botAt=now+900+Math.random()*900;if(now>M.botAt){M.botAt=0;botShoot()}}
+   if(my&&M.deadline&&now>M.deadline)autoFire()}
+ }
+ if(M.phase==='over'&&M.mode==='online'&&!M.oFleet&&opp.pr.m===M.id&&opp.pr.fl){const f=validateFleet(opp.pr.fl);M.oFleet=f||[];M.cheat=f?verify(f):'invalid';updateVfy()}
+ if(M.mode==='online'&&['place','wait','battle'].includes(M.phase)&&opp.wasHere&&!opp.here){M.walk=true;M.win=true;M.phase='over';layout();renderCtl();sfx.win();showResult()}
+ rT+=1;if(rT%10===0)render();
+ M.fx=M.fx.filter(f=>now-f.t<900);
+ draw3(t);
+ requestAnimationFrame(frame);
+}
+
+/* ---------- overlays ---------- */
+const ov=$('#ov');let netMsg='Checking online…',room=null,R=null,code='';
+function showOv(h){ov.innerHTML=`<div class="card">${h}</div>`;ov.hidden=false}
+function hideOv(){ov.hidden=true}
+function menu(){M.mode=null;M.phase='idle';layout();renderCtl();render();
+ showOv(`<h2>Galle Harbour Battleship<span class="si">ගාල්ල වරාය නාවික යුද්ධය</span></h2>
+ <ol class="rules"><li>Place your 5 fishing boats in the harbour: Big Trawler, Multi-day Boat, Dhoni, Fibreglass Boat and Oru.</li><li>Take turns calling a square. Hit, miss or sunk is reported straight away.</li><li>Sink all 5 of the other captain's boats first to win.</li><li>You get 30 seconds per shot.</li></ol>
+ <label>Your name<input id="nick" maxlength="16" value="${esc(nick)}"></label>
+ <div class="seg" id="seg">${['easy','medium','hard'].map(d=>`<button data-d="${d}" class="${d===diff?'on':''}">${d[0].toUpperCase()+d.slice(1)}</button>`).join('')}</div>
+ <button class="btn" data-a="cpu">Fight Captain Aiya (CPU)</button>
+ <button class="btn alt" data-a="create" ${!room?'disabled':''}>Create online room</button>
+ <div class="row"><input id="code" maxlength="4" placeholder="CODE" style="text-transform:uppercase;text-align:center;letter-spacing:.2em"><button class="btn alt" data-a="join" ${!room?'disabled':''}>Join</button></div>
+ <p class="note">${esc(netMsg)}</p>`)}
+function saveNick(){const v=($('#nick')?.value||'').trim().slice(0,16);if(v){nick=v;try{localStorage.setItem('galle.nick',v)}catch(e){}}render()}
+ov.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;au();
+ if(b.dataset.d){diff=b.dataset.d;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));return}
+ const a=b.dataset.a;
+ if(a==='cpu'){saveNick();M.mode='cpu';opp.nick='Captain Aiya';opp.wasHere=false;startMatch('cpu',0,0)}
+ else if(a==='create'){saveNick();const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<4;i++)c+=A[Math.floor(Math.random()*A.length)];joinRoom(c)}
+ else if(a==='join'){saveNick();const c=($('#code').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length===4)joinRoom(c);else $('#code').focus()}
+ else if(a==='ready'){meR.ready=!meR.ready;R&&R.presence({ready:meR.ready}).catch(()=>{});lobby();netUpdate()}
+ else if(a==='again'){if(M.mode==='cpu')startMatch('cpu',0,M.first===0?1:0);else{meR.ready=true;R&&R.presence({ready:true}).catch(()=>{});lobby();netUpdate()}}
+ else if(a==='leave'||a==='menu')leaveRoom()});
+function showResult(){
+ const sh=M.mySh.length,acc=sh?Math.round(M.hits/sh*100):0;
+ showOv(`<h2>${M.win?'Harbour secured!':'Fleet lost!'}<span class="si">${M.win?'ඔබ දිනුවා! වරාය ඔයාගේ!':'පරදුනා… ඔබේ බෝට්ටු ගිලුනා'}</span></h2>
+ <p>${M.walk?esc(opp.nick)+' left the harbour — walkover win.':M.win?'Every enemy boat is at the bottom of Galle harbour.':esc(opp.nick)+' sank your whole fleet.'}</p>
+ <div class="pl"><div><span>Shots fired</span><b>${sh}</b></div><div><span>Hits</span><b>${M.hits} (${acc}%)</b></div><div><span>Enemy boats sunk</span><b>${M.tgtSunk.length}/5</b></div></div>
+ <p class="note" id="vfy"></p>
+ <div class="row"><button class="btn" data-a="again">${M.mode==='online'?'Rematch':'Play again'}</button><button class="btn alt" data-a="menu">Menu</button></div>`);updateVfy()}
+
+/* ---------- online: presence only; each side answers shots against its own hidden fleet ---------- */
+let myPeer=null,lastGo=null;
+async function joinRoom(c){
+ if(!room)return;code=c;netMsg='Joining room '+c+'…';
+ try{R=await room.join('galle-'+c.toLowerCase())}catch(e){R=null;netMsg='Could not join that room ('+(e&&e.code||'error')+').';menu();return}
+ M.mode='online';M.phase='idle';meR.ready=false;lastGo=null;Object.assign(opp,{nick:'Waiting…',here:false,ready:false,wasHere:false,pr:{}});
+ R.presence({nick,ready:false,m:'',rdy:0,sh:[],rs:[],sk:[],fl:null,go:null}).catch(()=>{});
+ R.onPeers(()=>netUpdate(),()=>{netMsg='Room connection lost.';R=null;menu()});
+ lobby();
+}
+function leaveRoom(){if(R){R.leave().catch(()=>{});R=null}menu()}
+function lobby(){if(M.mode!=='online')return;
+ showOv(`<h2>Harbour room<span class="si">කාමරය</span></h2><div class="code">${esc(code)}</div>
+ <p class="note">Send your friend this page's link and the code. They need to be signed in to claude.ai and have access to the page.</p>
+ <div class="pl"><div><span>${esc(nick)} (you)</span><b class="${meR.ready?'ok':'no'}">${meR.ready?'Ready':'Not ready'}</b></div>
+ <div><span>${opp.here?esc(opp.nick):'Waiting for opponent…'}</span><b class="${opp.ready?'ok':'no'}">${opp.here?(opp.ready?'Ready':'Not ready'):''}</b></div></div>
+ <div class="row"><button class="btn" data-a="ready">${meR.ready?'Cancel ready':'Ready!'}</button><button class="btn alt" data-a="leave">Leave</button></div>`)}
+function netUpdate(){
+ if(!R)return;const ps=R.peers(),mine=ps.find(p=>p.sameTab);if(mine)myPeer=mine.peer;
+ const o=ps.find(p=>!p.sameTab&&p.kind==='viewer');
+ if(o){const pr=o.presence||{};opp.pr=pr;opp.here=true;opp.nick=String(pr.nick||'Opponent').slice(0,16);opp.ready=!!pr.ready;
+  const go=pr.go,reset={ready:false,rdy:0,sh:[],rs:[],sk:[],fl:null};
+  if(go&&typeof go.id==='string'&&go.id!==lastGo&&meR.ready&&myPeer&&myPeer>o.peer){lastGo=go.id;meR.ready=false;opp.wasHere=true;R.presence({...reset,m:go.id}).catch(()=>{});startMatch(go.id,1,go.first===1?1:0);return}
+  if(meR.ready&&opp.ready&&myPeer&&myPeer<o.peer&&(M.phase==='idle'||M.phase==='over')){
+   const g={id:Date.now().toString(36)+Math.floor(Math.random()*1e4),first:Math.random()<.5?0:1};lastGo=g.id;meR.ready=false;opp.wasHere=true;R.presence({...reset,go:g,m:g.id}).catch(()=>{});startMatch(g.id,0,g.first);return}
+ }else{opp.here=false;opp.ready=false}
+ if((M.phase==='idle'||M.phase==='over')&&!ov.hidden&&(ov.textContent.includes('Harbour room')||meR.ready))lobby();
+}
+
+/* ---------- boot ---------- */
+menu();requestAnimationFrame(frame);
+(async()=>{try{room=window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){room=null}
+ netMsg=room?'Online ready: create a room or enter a friend\'s code.':'Online play works when this page is opened on claude.ai by signed-in players it is shared with. CPU mode works anywhere.';
+ if(!M.mode)menu()})();
+}
+</script>
+</body>
+</html>
