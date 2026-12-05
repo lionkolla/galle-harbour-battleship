@@ -486,7 +486,7 @@ function frame(t){
 
 /* ---------- overlays ---------- */
 /* ---------- online backend: Supabase Realtime (presence). Paste your project URL and anon key here. ---------- */
-const NET_CFG={url:'YOUR_SUPABASE_URL',key:'YOUR_SUPABASE_ANON_KEY'};
+const NET_CFG={url:'https://ecovwyfcxcyxlbxocwdv.supabase.co',key:'YOUR_SUPABASE_ANON_KEY'};
 const hasSB=()=>/^https:\/\//.test(NET_CFG.url)&&!NET_CFG.url.includes('YOUR_')&&!NET_CFG.key.includes('YOUR_');
 let sbClient=null;const SB_ME=Math.random().toString(36).slice(2,12)+Date.now().toString(36);
 function sbRoom(){return{
