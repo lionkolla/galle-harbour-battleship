@@ -345,7 +345,7 @@ function scenery(){
 function init3(){
  const cv=$('#cv3');
  ren=new THREE.WebGLRenderer({canvas:cv,antialias:true});ren.setPixelRatio(Math.min(2,devicePixelRatio||1));ren.outputEncoding=THREE.sRGBEncoding;
- ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;ren.toneMapping=THREE.ACESFilmicToneMapping;ren.toneMappingExposure=1.15;
+ ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;ren.toneMapping=THREE.ACESFilmicToneMapping;ren.toneMappingExposure=.85;
  scene=new THREE.Scene();
  const sc=document.createElement('canvas');sc.width=4;sc.height=256;const sx=sc.getContext('2d'),gr=sx.createLinearGradient(0,0,0,256);
  gr.addColorStop(0,'#14244a');gr.addColorStop(.45,'#6b4a7e');gr.addColorStop(.75,'#e07a62');gr.addColorStop(1,'#f6b46a');sx.fillStyle=gr;sx.fillRect(0,0,4,256);
@@ -357,7 +357,7 @@ function init3(){
  const pc=document.createElement('canvas');pc.width=pc.height=64;const px=pc.getContext('2d'),rg=px.createRadialGradient(32,32,0,32,32,32);
  rg.addColorStop(0,'#fff');rg.addColorStop(.4,'#ffffffaa');rg.addColorStop(1,'#fff0');px.fillStyle=rg;px.fillRect(0,0,64,64);ptex=new THREE.CanvasTexture(pc);
  const wg=new THREE.PlaneGeometry(220,220,90,90);wg.rotateX(-Math.PI/2);
- water=new THREE.Mesh(wg,new THREE.MeshStandardMaterial({color:0x1d7596,roughness:.14,metalness:.35}));water.receiveShadow=true;scene.add(water);
+ water=new THREE.Mesh(wg,new THREE.MeshStandardMaterial({color:0x0f4a6a,roughness:1,metalness:0}));water.receiveShadow=true;scene.add(water);
  wPos=wg.attributes.position;wBase=Float32Array.from(wPos.array);
  Object.assign(SG,{buoy:new THREE.CylinderGeometry(.13,.16,.28,10),buoyM:new THREE.MeshStandardMaterial({color:0xf4f4f0,roughness:.5}),ball:new THREE.SphereGeometry(.09,8,6),ballM:new THREE.MeshBasicMaterial({color:0x7fd7ff}),
   ring:new THREE.RingGeometry(.22,.3,24),ringM:new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,side:THREE.DoubleSide,depthWrite:false}),
