@@ -85,6 +85,12 @@ body.menu-on .vbox,body.menu-on .tag{display:none}
 .btn.snd{min-height:36px;min-width:40px;background:#1f3a50;border-radius:10px;font-size:16px;padding:0;flex:none}
 .btn.sndh{margin-left:6px}
 .card details summary{cursor:pointer;color:var(--dim);font-size:14px}
+.meter{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
+.mbar{flex:1;height:10px;background:#0a1620;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.mbar i{display:block;height:100%;background:linear-gradient(90deg,#ffc23a,#ff6a1f);transition:width .3s}
+.pws{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pw{background:var(--panel);border:2px solid var(--line);text-align:left;padding:4px 10px;min-height:48px;line-height:1.15;font-size:14px}
+.pw small{display:block;color:var(--dim);font-size:11px;font-weight:500}.pw.on{border-color:var(--gold);background:#2a2a14}.pw:disabled{opacity:.45;cursor:not-allowed}
 .mfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--dim);font-size:12px}
 .card{width:min(460px,100%);background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:20px;display:grid;gap:12px;box-shadow:0 30px 60px #000a}
 .card h2{margin:0;font-size:34px;line-height:1.05;font-weight:800}.card h2 span{display:block;font-size:20px;color:var(--gold)}
@@ -128,14 +134,14 @@ const sfx={ping:()=>tone(1500,.08,.08,'sine'),place:()=>tone(440,.07,.12),splash
 
 /* ---------- state ---------- */
 let nick='You';try{nick=localStorage.getItem('galle.nick')||'You'}catch(e){}
-let diff='medium';
-const M={mode:null,id:'',seat:0,first:0,phase:'idle',fleet:[],sel:0,hor:1,hov:-1,aim:-1,tgt:[],mine:[],tgtSunk:[],mySh:[],myRs:[],oppSeen:0,resSeen:0,hs:new Set(),inRes:{},mySk:[],myRsOut:[],hits:0,deadline:0,botAt:0,oFleet:null,win:null,cheat:null,rdy:false,fx:[],wasTurn:false,walk:false};
-const B={fleet:null,hs:new Set(),st:[],left:[]};
+let diff='medium',gmode='classic';
+const M={mode:null,id:'',seat:0,first:0,phase:'idle',fleet:[],sel:0,hor:1,hov:-1,aim:-1,tgt:[],mine:[],tgtSunk:[],mySh:[],myRs:[],oppSeen:0,resSeen:0,hs:new Set(),inRes:{},mySk:[],myRsOut:[],hits:0,deadline:0,botAt:0,oFleet:null,win:null,cheat:null,rdy:false,fx:[],wasTurn:false,walk:false,pwOn:false,meter:0,oppMeter:0,pw:null,ori:0,aimD:[],scan:[],cells:0,pwCheat:false};
+const B={fleet:null,hs:new Set(),st:[],left:[],cache:{}};
 const opp={nick:'Opponent',here:false,ready:false,wasHere:false,pr:{}};const meR={ready:false};
 const isMyTurn=()=>{if(M.phase!=='battle')return false;return M.first===M.seat?M.mySh.length===M.oppSeen:M.oppSeen===M.mySh.length+1};
-function startMatch(id,seat,first){
- au();Object.assign(M,{id,seat,first,phase:'place',fleet:SH.map(s=>({k:s.k,len:s.len,c:-1,h:1})),sel:0,hor:1,hov:-1,aim:-1,tgt:Array(100).fill(0),mine:Array(100).fill(0),tgtSunk:[],mySh:[],myRs:[],oppSeen:0,resSeen:0,hs:new Set(),inRes:{},mySk:[],myRsOut:[],hits:0,deadline:0,botAt:0,oFleet:null,win:null,cheat:null,rdy:false,fx:[],wasTurn:false,walk:false});
- if(M.mode==='cpu'){B.fleet=randomFleet(Math.random);B.hs=new Set();B.st=Array(100).fill(0);B.left=SH.map(s=>s.len)}
+function startMatch(id,seat,first,pwOn){
+ au();Object.assign(M,{id,seat,first,phase:'place',fleet:SH.map(s=>({k:s.k,len:s.len,c:-1,h:1})),sel:0,hor:1,hov:-1,aim:-1,tgt:Array(100).fill(0),mine:Array(100).fill(0),tgtSunk:[],mySh:[],myRs:[],oppSeen:0,resSeen:0,hs:new Set(),inRes:{},mySk:[],myRsOut:[],hits:0,deadline:0,botAt:0,oFleet:null,win:null,cheat:null,rdy:false,fx:[],wasTurn:false,walk:false,pwOn:!!pwOn,meter:0,oppMeter:0,pw:null,ori:0,aimD:[],scan:Array(100).fill(0),cells:0,pwCheat:false});
+ if(M.mode==='cpu'){B.fleet=randomFleet(Math.random);B.hs=new Set();B.st=Array(100).fill(0);B.left=SH.map(s=>s.len);B.cache={}}
  hideOv();layout();renderCtl();render();
 }
 function layout(){V.override=null}
@@ -171,48 +177,120 @@ function tap(e){const p=pick(e);if(!p)return;if(M.phase==='battle'){if(p.b==='T'
  cv3.addEventListener('wheel',e=>{if(V.mode!=='orbit')return;e.preventDefault();V.orb.zoom=Math.min(2.2,Math.max(.4,V.orb.zoom*(1+Math.sign(e.deltaY)*.1)))},{passive:false})}
 
 /* ---------- battle ---------- */
-function aimAt(c){if(M.phase!=='battle')return;au();if(M.tgt[c]!==0){toast('Already fired at '+coord(c));return}M.aim=c;sfx.ping();renderCtl();render()}
+/* ---------- power-ups ---------- */
+const PW={a:{n:'Air strike',cost:6,ic:'✈️',d:'A plane bombs a whole row or column'},c:{n:'Cluster shell',cost:3,ic:'💥',d:'Hits a plus shape of 5 squares'},n:{n:'Fishing net',cost:2,ic:'🕸️',d:'Scans a 3×3 area and shows boat squares, no damage'},d:{n:'Double shot',cost:4,ic:'🎯',d:'Fire at two squares in one turn'}};
+function cellsFor(act){
+ if(Number.isInteger(act))return act>=0&&act<100?[act]:[];
+ if(!act||typeof act!=='object')return[];
+ const c=act.c;
+ if(act.p==='d')return Array.isArray(c)&&c.length===2&&c.every(x=>Number.isInteger(x)&&x>=0&&x<100)&&c[0]!==c[1]?c.slice():[];
+ if(!Number.isInteger(c)||c<0||c>99)return[];
+ const x=cc(c),y=rr(c),out=[];
+ if(act.p==='a'){for(let k=0;k<N;k++)out.push(act.o?k*N+x:y*N+k);return out}
+ if(act.p==='c'){out.push(c);for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<N&&ny<N)out.push(ny*N+nx)}return out}
+ if(act.p==='n'){for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<N&&ny<N)out.push(ny*N+nx)}return out}
+ return[]}
+function resolveAct(fleet,hs,act,cache){
+ const cells=cellsFor(act),obj=!!act&&typeof act==='object',rs=[],sks=[];cache=cache||{};
+ if(obj&&act.p==='n'){const o=occupied(fleet,null);for(const c of cells)rs.push(o[c]>=0?1:0)}
+ else for(const c of cells){let o=cache[c];if(!o){o=resolveShot(fleet,hs,c);cache[c]=o;if(o.sk)sks.push(o.sk)}rs.push(o.r)}
+ return{rs:obj?rs:rs[0],sks}}
+function fxPush(b,act,cells,kinds,now){
+ const p=act&&typeof act==='object'?act.p:null;
+ if(p==='a')M.fx.push({b,k:'plane',i:act.c,o:act.o,t:now});
+ cells.forEach((c,j)=>{const kk=kinds[j];if(!kk)return;const o={b,i:c,t:now,k:kk};
+  if(p==='a'){o.drop=1;o.dur=420;o.dly=((j-4.5+9)/18)*1100}
+  else if(p==='n'){o.drop=1;o.dur=420;o.dly=j*60}
+  else if(p)o.dly=j*120;
+  M.fx.push(o)})}
+function aimAt(c){if(M.phase!=='battle')return;au();
+ if(M.pw==='d'){if(M.tgt[c]!==0){toast('Already fired at '+coord(c));return}const k=M.aimD.indexOf(c);if(k>=0)M.aimD.splice(k,1);else{if(M.aimD.length>=2)M.aimD.shift();M.aimD.push(c)}M.aim=M.aimD.length?M.aimD[M.aimD.length-1]:-1;sfx.ping();renderCtl();render();return}
+ if(!M.pw&&M.tgt[c]!==0){toast('Already fired at '+coord(c));return}
+ M.aim=c;sfx.ping();renderCtl();render()}
 function fire(){
- if(M.phase!=='battle'||!isMyTurn()||M.aim<0)return;const c=M.aim;if(M.tgt[c]!==0){toast('Already fired there');return}
- M.aim=-1;M.mySh.push(c);M.deadline=0;
- if(M.mode==='cpu'){const o=resolveShot(B.fleet,B.hs,c);applyMyResult(M.mySh.length-1,o.r,o.sk||null);M.resSeen++}else pub();
+ if(M.phase!=='battle'||!isMyTurn())return;let act;
+ if(M.pwOn&&M.pw){const p=M.pw,P=PW[p];if(M.meter<P.cost){toast('Not enough charge');return}
+  if(p==='d'){if(M.aimD.length!==2)return;act={p,c:M.aimD.slice()}}else{if(M.aim<0)return;act=p==='a'?{p,c:M.aim,o:M.ori}:{p,c:M.aim}}
+  M.meter-=P.cost}
+ else{if(M.aim<0)return;const c=M.aim;if(M.tgt[c]!==0){toast('Already fired there');return}act=c}
+ M.aim=-1;M.aimD=[];M.pw=null;M.mySh.push(act);M.deadline=0;
+ if(M.mode==='cpu'){const out=resolveAct(B.fleet,B.hs,act,B.cache);applyMyAction(M.mySh.length-1,out.rs,out.sks);M.resSeen++}else pub();
  renderCtl();render();
 }
-function autoFire(){const un=[];for(let i=0;i<100;i++)if(M.tgt[i]===0)un.push(i);if(!un.length)return;M.aim=un[Math.floor(Math.random()*un.length)];toast('Time up — random shot');fire()}
-function applyMyResult(i,r,sk){
- const c=M.mySh[i],now=performance.now();M.myRs[i]=r;
- if(r===0){M.tgt[c]=1;sfx.splash();M.fx.push({b:'T',i:c,t:now,k:'miss'});toast('Splash — miss at '+coord(c))}
- else{M.tgt[c]=2;M.hits++;
-  if(r>=2&&validShip(sk)&&sk.k===r-2){M.tgtSunk.push(sk);for(const j of cellsOf({len:SH[sk.k].len,c:sk.c,h:sk.h}))M.tgt[j]=3;sfx.sunk();M.fx.push({b:'T',i:c,t:now,k:'sunk'});toast('You sank the '+SH[sk.k].n+'!')}
-  else{sfx.boom();M.fx.push({b:'T',i:c,t:now,k:'hit'});toast('Direct hit at '+coord(c)+'!')}}
- if(M.tgtSunk.length>=5)endGame(true);
+function autoFire(){const un=[];for(let i=0;i<100;i++)if(M.tgt[i]===0)un.push(i);if(!un.length)return;M.pw=null;M.aimD=[];M.aim=un[Math.floor(Math.random()*un.length)];toast('Time up — random shot');fire()}
+function applyMyAction(i,rs,sks){
+ const act=M.mySh[i],cells=cellsFor(act),obj=!!act&&typeof act==='object',arr=Array.isArray(rs)?rs:[rs],now=performance.now();
+ M.myRs[i]=rs;sks=Array.isArray(sks)?sks:[];
+ const p=obj?act.p:null,kinds=[],sunkN=[];let h=0,seen=0;
+ cells.forEach((c,j)=>{const r=arr[j]|0;
+  if(p==='n'){if(M.tgt[c]===0){M.scan[c]=r?1:2;if(r)seen++}kinds.push('scan');return}
+  if(M.tgt[c]!==0){kinds.push(null);return}
+  if(r===0){M.tgt[c]=1;kinds.push('miss')}
+  else{M.tgt[c]=2;M.hits++;h++;M.meter++;let k='hit';
+   const sk=r>=2?sks.find(e=>e&&e.k===r-2):null;
+   if(sk&&validShip(sk)){M.tgtSunk.push(sk);for(const q of cellsOf({len:SH[sk.k].len,c:sk.c,h:sk.h}))M.tgt[q]=3;M.meter++;k='sunk';sunkN.push(SH[sk.k].n)}
+   kinds.push(k)}});
+ M.cells+=cells.length;fxPush('T',act,cells,kinds,now);
+ if(!obj){const c=cells[0],k=kinds[0];
+  if(k==='miss'){sfx.splash();toast('Splash — miss at '+coord(c))}
+  else if(k==='sunk'){sfx.sunk();toast('You sank the '+sunkN[0]+'!')}
+  else if(k==='hit'){sfx.boom();toast('Direct hit at '+coord(c)+'!')}}
+ else{const ms=p==='a'?1500:p==='n'?700:750;let t;
+  if(p==='n')t=seen?'Net: '+seen+' boat square'+(seen===1?'':'s')+' spotted':'Net: only water here';
+  else{t=PW[p].n+': '+h+' hit'+(h===1?'':'s');if(sunkN.length)t+=' — you sank the '+sunkN.join(' & ')+'!'}
+  setTimeout(()=>toastNow(t),ms);
+  if(p==='n')sfx.ping();else if(sunkN.length)sfx.sunk();else if(h)sfx.boom();else sfx.splash()}
+ if(M.tgtSunk.length>=5)endGame(true);else renderCtl();
 }
-function incoming(c){
- const now=performance.now();
- if(!Number.isInteger(c)||c<0||c>99){M.myRsOut.push(0);return{r:0}}
- if(M.inRes[c]){M.myRsOut.push(M.inRes[c].r);return M.inRes[c]}
- const o=resolveShot(M.fleet,M.hs,c);M.inRes[c]=o;M.mine[c]=o.r?2:1;if(o.sk)M.mySk.push(o.sk);M.myRsOut.push(o.r);
- M.fx.push({b:'M',i:c,t:now,k:o.sk?'sunk':o.r?'hit':'miss'});
- if(o.sk){sfx.sunk();toast(opp.nick+' sank your '+SH[o.sk.k].n+'!')}else if(o.r){sfx.boom();toast(opp.nick+' hit your boat at '+coord(c)+'!')}else{sfx.splash();toast(opp.nick+' missed at '+coord(c))}
- return o;
-}
+function answer(act){
+ const now=performance.now(),obj=!!act&&typeof act==='object';let cells=cellsFor(act);
+ if(obj&&!M.pwOn){M.pwCheat=true;cells=[]}
+ if(!cells.length){const z=obj?[0]:0;M.myRsOut.push(z);return{rs:z,sks:[]}}
+ const P=obj?PW[act.p]:null,cost=P?P.cost:0;if(cost>M.oppMeter)M.pwCheat=true;
+ const rs=[],sks=[],kinds=[];
+ if(obj&&act.p==='n'){const o=occupied(M.fleet,null);for(const c of cells){rs.push(o[c]>=0?1:0);kinds.push('scan')}}
+ else for(const c of cells){let o=M.inRes[c];
+  if(o)kinds.push(null);
+  else{o=resolveShot(M.fleet,M.hs,c);M.inRes[c]=o;M.mine[c]=o.r?2:1;if(o.r)M.oppMeter++;if(o.sk){M.mySk.push(o.sk);M.oppMeter++;sks.push(o.sk)}kinds.push(o.sk?'sunk':o.r?'hit':'miss')}
+  rs.push(o.r)}
+ M.oppMeter=Math.max(0,M.oppMeter-cost);M.myRsOut.push(obj?rs:rs[0]);fxPush('M',act,cells,kinds,now);
+ const h=rs.filter(r=>r>0).length;
+ if(!obj){const c=cells[0],k=kinds[0],o=M.inRes[c];
+  if(k==='sunk'){sfx.sunk();toast(opp.nick+' sank your '+SH[o.sk.k].n+'!')}else if(k==='hit'){sfx.boom();toast(opp.nick+' hit your boat at '+coord(c)+'!')}else if(k==='miss'){sfx.splash();toast(opp.nick+' missed at '+coord(c))}}
+ else{const ms=act.p==='a'?1500:act.p==='n'?700:750;let t;
+  if(act.p==='n')t=opp.nick+' cast a fishing net near '+coord(act.c);
+  else{t=opp.nick+' used '+P.n+': '+h+' hit'+(h===1?'':'s');if(sks.length)t+=' — sank your '+sks.map(q=>SH[q.k].n).join(' & ')+'!'}
+  setTimeout(()=>toastNow(t),ms);
+  if(act.p==='n')sfx.splash();else if(sks.length)sfx.sunk();else if(h)sfx.boom();else sfx.splash()}
+ return{rs:obj?rs:rs[0],sks}}
 function processOpp(){
  const pr=opp.pr;if(M.phase!=='battle'||pr.m!==M.id||!Array.isArray(pr.sh))return;let got=false;
- while(M.oppSeen<pr.sh.length&&M.phase==='battle'){incoming(pr.sh[M.oppSeen]);M.oppSeen++;got=true}
+ while(M.oppSeen<pr.sh.length&&M.phase==='battle'){answer(pr.sh[M.oppSeen]);M.oppSeen++;got=true}
  if(got){pub();if(M.mySk.length>=5)endGame(false)}
 }
 function pullResults(){
  const pr=opp.pr;if(pr.m!==M.id||!Array.isArray(pr.rs))return;
- while(M.phase==='battle'&&M.resSeen<pr.rs.length&&M.resSeen<M.mySh.length){const i=M.resSeen,r=pr.rs[i];if(!Number.isInteger(r)||r<0||r>6)break;let sk=null;if(r>=2){sk=(Array.isArray(pr.sk)?pr.sk:[]).find(e=>e&&e.k===r-2);if(!sk)break}M.resSeen++;applyMyResult(i,r,sk)}
+ while(M.phase==='battle'&&M.resSeen<pr.rs.length&&M.resSeen<M.mySh.length){const i=M.resSeen,r=pr.rs[i],n=cellsFor(M.mySh[i]).length,arr=Array.isArray(r)?r:[r];
+  if(arr.length!==n||!arr.every(x=>Number.isInteger(x)&&x>=0&&x<=6))break;
+  const sk=Array.isArray(pr.sk)?pr.sk:[];if(!arr.every(x=>x<2||sk.find(e=>e&&e.k===x-2)))break;
+  M.resSeen++;applyMyAction(i,r,sk)}
 }
 function endGame(win){
  if(M.phase==='over')return;M.phase='over';M.win=win;M.deadline=0;if(M.mode==='cpu')M.oFleet=B.fleet.map(s=>({...s}));
  pub();layout();renderCtl();render();(win?sfx.win:sfx.lose)();setTimeout(showResult,1500);
 }
-function verify(f){const hs=new Set();for(let i=0;i<M.mySh.length;i++){if(M.myRs[i]===undefined)continue;if(resolveShot(f,hs,M.mySh[i]).r!==M.myRs[i])return false}return true}
-function updateVfy(){const e=$('#vfy');if(!e)return;e.textContent=M.mode==='cpu'?'':M.cheat===null?'Checking the other fleet…':M.cheat==='invalid'?'⚠ The other fleet layout was invalid.':M.cheat?'✔ Fair game: every reported hit and miss matched the revealed fleet.':'⚠ Some of the opponent\'s reported results don\'t match their revealed fleet.'}
+function verify(f){const hs=new Set(),cache={};for(let i=0;i<M.mySh.length;i++){if(M.myRs[i]===undefined)continue;const o=resolveAct(f,hs,M.mySh[i],cache);if(JSON.stringify(o.rs)!==JSON.stringify(M.myRs[i]))return false}return true}
+function updateVfy(){const e=$('#vfy');if(!e)return;if(M.mode==='cpu'){e.textContent='';return}
+ let m=M.cheat===null?'Checking the other fleet…':M.cheat==='invalid'?'⚠ The other fleet layout was invalid.':M.cheat?'✔ Fair game: every reported hit and miss matched the revealed fleet.':'⚠ Some of the opponent\'s reported results don\'t match their revealed fleet.';
+ if(M.pwCheat)m+=' ⚠ The opponent used a power-up they had not earned.';e.textContent=m}
 
 /* ---------- CPU opponent ---------- */
+function botScores(){const st=B.st,sc=new Array(100).fill(0);
+ for(const len of B.left)for(let y=0;y<N;y++)for(let x=0;x<N;x++)for(const h of[1,0]){
+  if(h?x+len>N:y+len>N)continue;let ok=true,cov=0;const idx=[];
+  for(let j=0;j<len;j++){const i=(y+(h?0:j))*N+x+(h?j:0);idx.push(i);if(st[i]===1||st[i]===3){ok=false;break}if(st[i]===2)cov++}
+  if(!ok)continue;const w=cov?Math.pow(12,cov):1;for(const i of idx)if(st[i]===0)sc[i]+=w}
+ return sc}
 function botPick(){
  const st=B.st,un=[];for(let i=0;i<100;i++)if(st[i]===0)un.push(i);const rnd=a=>a[Math.floor(Math.random()*a.length)];
  if(diff==='easy')return rnd(un);
@@ -220,24 +298,31 @@ function botPick(){
  if(diff==='medium'){
   if(hits.length){const cand=[];for(const h of hits)for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const x=cc(h)+dx,y=rr(h)+dy;if(x>=0&&y>=0&&x<N&&y<N&&st[y*N+x]===0)cand.push(y*N+x)}if(cand.length)return rnd(cand)}
   const par=un.filter(i=>(cc(i)+rr(i))%2===0);return rnd(par.length?par:un)}
- const sc=new Array(100).fill(0);
- for(const len of B.left)for(let y=0;y<N;y++)for(let x=0;x<N;x++)for(const h of[1,0]){
-  if(h?x+len>N:y+len>N)continue;let ok=true,cov=0;const idx=[];
-  for(let j=0;j<len;j++){const i=(y+(h?0:j))*N+x+(h?j:0);idx.push(i);if(st[i]===1||st[i]===3){ok=false;break}if(st[i]===2)cov++}
-  if(!ok)continue;const w=cov?Math.pow(12,cov):1;for(const i of idx)if(st[i]===0)sc[i]+=w}
+ const sc=botScores();
  let best=0,bi=[];for(const i of un){if(sc[i]>best){best=sc[i];bi=[i]}else if(sc[i]===best&&best>0)bi.push(i)}
  return bi.length?rnd(bi):rnd(un);
 }
+function botAct(){
+ const meter=M.pwOn?M.oppMeter:0;
+ if(!M.pwOn||diff==='easy'||meter<3||Math.random()<.2)return botPick();
+ const st=B.st,hits=[];for(let i=0;i<100;i++)if(st[i]===2)hits.push(i);const unk=i=>st[i]===0;
+ const cluster=()=>{let best=-1,bc=-1;for(const h of hits){const k=cellsFor({p:'c',c:h}).filter(unk).length;if(k>best){best=k;bc=h}}return best>=2?{p:'c',c:bc}:null};
+ if(diff==='medium')return(hits.length&&cluster())||botPick();
+ if(meter>=6){const sc=botScores();let best=0,act=null;for(const o of[0,1])for(let k=0;k<N;k++){const c=o?k:k*N;let t=0,u=0;for(const q of cellsFor({p:'a',c,o})){if(st[q]===0){t+=sc[q];u++}}if(u>=4&&t>best){best=t;act={p:'a',c,o}}}if(act)return act}
+ if(meter>=4){const c1=botPick();st[c1]=1;const c2=botPick();st[c1]=0;if(c2!==c1&&st[c2]===0)return{p:'d',c:[c1,c2]}}
+ if(hits.length){const a=cluster();if(a)return a}
+ return botPick()}
 function botShoot(){
- const c=botPick(),o=incoming(c);
- if(o.r===0)B.st[c]=1;else{B.st[c]=2;if(o.sk){for(const j of cellsOf({len:SH[o.sk.k].len,c:o.sk.c,h:o.sk.h}))B.st[j]=3;const li=B.left.indexOf(SH[o.sk.k].len);if(li>=0)B.left.splice(li,1)}}
+ const act=botAct(),obj=!!act&&typeof act==='object',cells=cellsFor(act),out=answer(act),arr=Array.isArray(out.rs)?out.rs:[out.rs];
+ if(!(obj&&act.p==='n'))cells.forEach((c,j)=>{if(B.st[c]!==0)return;if(arr[j]===0)B.st[c]=1;else B.st[c]=2});
+ for(const sk of out.sks){for(const j of cellsOf({len:SH[sk.k].len,c:sk.c,h:sk.h}))B.st[j]=3;const li=B.left.indexOf(SH[sk.k].len);if(li>=0)B.left.splice(li,1)}
  M.oppSeen++;if(M.mySk.length>=5)endGame(false);
 }
 
 /* ---------- 3D harbour (three.js) ---------- */
 const V={mode:'auto',orb:{az:0,el:.9,zoom:1},shellOn:true,sh:null,fly:0,ok:!!window.THREE,override:null,auto:'',hovT:-1,touch:false,shake:0,mid:null,want:'B',tagTxt:'',btnTxt:''};
 const BX={T:-7,M:7},FLY=620,SG={};
-let ren,scene,cam,ray,water,wPos,wBase,ptex,hlA,hlH,ghost=null,ghostK=-1,gMat,beamPivot,camPos,camLook,lastT=0;
+let ren,scene,cam,ray,water,wPos,wBase,ptex,hlA,hlH,hlP=[],ghost=null,ghostK=-1,gMat,beamPivot,camPos,camLook,lastT=0;
 let fine,fPos,fBase;const skyObj={c:[],st:null,sun:null},ripples=[],boardPlanes=[],boatsM=[],boatsT=[],markers=new Map(),parts=[],anims=[],landAt=new Map(),bgBoats=[],texts=[];
 function cellPos(b,i){return new THREE.Vector3(BX[b]+cc(i)-4.5,0,rr(i)-4.5)}
 function txtSprite(t,w,h,px,col,scale){const c=document.createElement('canvas');c.width=w;c.height=h;const tx=new THREE.CanvasTexture(c);tx.encoding=THREE.sRGBEncoding;
@@ -310,11 +395,17 @@ function mkFire(){const g=new THREE.Group();
    spawnPart(p,{col:0x2e2a28,size:.35,vel:new THREE.Vector3((Math.random()-.5)*.3,.9+Math.random()*.4,(Math.random()-.5)*.3),life:2.2,grow:3,op:.5});
    if(Math.random()<.5)spawnPart(p.setY(.5),{col:0xffa23a,size:.18,vel:new THREE.Vector3((Math.random()-.5)*.4,1.2,(Math.random()-.5)*.4),life:.6,add:true})}};
  return g}
+function mkScan(boat){const g=new THREE.Group();
+ const r=new THREE.Mesh(SG.ring,new THREE.MeshBasicMaterial({color:boat?0xffd23a:0x7fb8d8,transparent:true,opacity:boat?.95:.5,side:THREE.DoubleSide,depthWrite:false}));r.rotation.x=-Math.PI/2;r.position.y=.16;r.scale.setScalar(boat?2:1.4);g.add(r);
+ if(boat){const d=new THREE.Mesh(SG.ball,new THREE.MeshBasicMaterial({color:0xffd23a}));d.position.y=.2;d.scale.setScalar(1.3);g.add(d)}
+ g.userData.upd=t=>{r.material.opacity=(boat?.7:.35)+Math.sin(t/260)*.2};return g}
 function syncMarkers(now){
  const want=new Set();
  for(const[b,arr]of[['M',M.mine],['T',M.tgt]])for(let i=0;i<100;i++){const v=arr[i];if(!v)continue;const key=b+i+(v===1?'m':'h'),la=landAt.get(b+i);
   if(la&&now<la)continue;want.add(key);
   if(!markers.has(key)){const m=v===1?mkMiss():mkFire(),p=cellPos(b,i);m.position.set(p.x,0,p.z);scene.add(m);markers.set(key,m)}}
+ for(let i=0;i<100;i++){const v=M.scan&&M.scan[i];if(!v||M.tgt[i]!==0)continue;const key='T'+i+'s'+v,la=landAt.get('T'+i);if(la&&now<la)continue;want.add(key);
+  if(!markers.has(key)){const m=mkScan(v===1),p=cellPos('T',i);m.position.set(p.x,0,p.z);scene.add(m);markers.set(key,m)}}
  for(const[key,m]of markers)if(!want.has(key)){scene.remove(m);markers.delete(key)}
  for(const m of markers.values())m.userData.upd(now)}
 function spawnPart(p,o){if(parts.length>520)return;
@@ -328,6 +419,7 @@ function ringFx(p){addRipple(p.x,p.z,p.big?.3:.2,3.4);const m=new THREE.Mesh(SG.
  m.rotation.x=-Math.PI/2;m.position.set(p.x,.14,p.z);scene.add(m);const t0=performance.now();
  anims.push(now=>{const a=(now-t0)/900;if(a>=1){scene.remove(m);m.material.dispose();return false}m.scale.setScalar(1+a*4);m.material.opacity=.8*(1-a);return true})}
 function impact(p,k){p=p.clone();p.y=.2;
+ if(k==='scan'){for(let j=0;j<12;j++)spawnPart(p,{col:0xa8ecff,size:.18,vel:new THREE.Vector3((Math.random()-.5)*1.6,2+Math.random()*2,(Math.random()-.5)*1.6),life:.8,grav:8,op:.9});ringFx(p);return}
  if(k==='miss'){for(let j=0;j<26;j++)spawnPart(p,{col:0xe8f6ff,size:.2+Math.random()*.2,vel:new THREE.Vector3((Math.random()-.5)*2,3+Math.random()*3,(Math.random()-.5)*2),life:.9,grav:9,op:.9});ringFx(p)}
  else{const big=k==='sunk';
   for(let j=0;j<(big?55:30);j++)spawnPart(p,{col:j%3?0xff7a1f:0xffd23a,size:.3+Math.random()*.4,vel:new THREE.Vector3((Math.random()-.5)*4,2+Math.random()*4,(Math.random()-.5)*4),life:.7,grav:6,add:true});
@@ -338,15 +430,28 @@ function impact(p,k){p=p.clone();p.y=.2;
    m.rotation.x=-Math.PI/2;m.position.set(p.x,.18,p.z);scene.add(m);const t0=performance.now()+r*160;
    anims.push(now=>{const a=(now-t0)/700;if(a<0)return true;if(a>=1){scene.remove(m);m.material.dispose();return false}m.scale.setScalar(1+a*(big?11:8));m.material.opacity=.9*(1-a)*(1-a);return true})}
   for(let j=0;j<(big?34:18);j++)spawnPart(p,{col:0xeaf8ff,size:.16+Math.random()*.16,vel:new THREE.Vector3((Math.random()-.5)*2.4,4+Math.random()*4,(Math.random()-.5)*2.4),life:1,grav:11,op:.95})}}
-function spawnShot(f,now){
- const b=f.b,to=cellPos(b,f.i),from=new THREE.Vector3(b==='T'?BX.M-5.6:BX.T+5.6,.9,4.6);
- landAt.set(b+f.i,now+FLY);V.sh={p:null,from,to,until:now+FLY+700};const m=new THREE.Mesh(SG.shell,SG.shellM);m.position.copy(from);scene.add(m);V.sh.p=m.position;
- for(let j=0;j<8;j++)spawnPart(from,{col:0xffb347,size:.4,vel:new THREE.Vector3(Math.random()-.5,Math.random()*1.5,Math.random()-.5).multiplyScalar(1.5),life:.35,add:true});
- const arc=4+from.distanceTo(to)*.15;
- anims.push(t=>{const a=Math.min(1,(t-now)/FLY);m.position.lerpVectors(from,to,a);m.position.y+=Math.sin(a*Math.PI)*arc;
+function spawnShot(f,start){
+ const b=f.b,to=cellPos(b,f.i),dur=f.dur||FLY,now=start+(f.dly||0);
+ const from=f.drop?new THREE.Vector3(to.x,6.4,to.z):new THREE.Vector3(b==='T'?BX.M-5.6:BX.T+5.6,.9,4.6);
+ landAt.set(b+f.i,now+dur);const m=new THREE.Mesh(SG.shell,SG.shellM);m.position.copy(from);m.visible=false;scene.add(m);
+ if(!f.drop&&!f.dly){V.sh={p:m.position,from,to,until:now+dur+700};for(let j=0;j<8;j++)spawnPart(from,{col:0xffb347,size:.4,vel:new THREE.Vector3(Math.random()-.5,Math.random()*1.5,Math.random()-.5).multiplyScalar(1.5),life:.35,add:true})}
+ const arc=f.drop?0:4+from.distanceTo(to)*.15;
+ anims.push(t=>{const a=(t-now)/dur;if(a<0)return true;m.visible=true;const q=Math.min(1,a);m.position.lerpVectors(from,to,q);m.position.y+=Math.sin(q*Math.PI)*arc;
   if(Math.random()<.8)spawnPart(m.position,{col:0xd8d0c4,size:.22,vel:new THREE.Vector3(0,.2,0),life:.45,grow:1.4,op:.55});
   if(Math.random()<.6)spawnPart(m.position,{col:0xffb347,size:.1,vel:new THREE.Vector3((Math.random()-.5)*.4,0,(Math.random()-.5)*.4),life:.3,add:true});
-  if(a>=1){scene.remove(m);impact(to,f.k);return false}return true})}
+  if(q>=1){scene.remove(m);impact(to,f.k);return false}return true})}
+function spawnPlane(f,start){
+ const c=cellPos(f.b,f.i),row=!f.o,T=1100,g=new THREE.Group(),mt=col=>new THREE.MeshStandardMaterial({color:col,flatShading:true,roughness:.6});
+ const add=(geo,m,x,y,z)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o};
+ const body=add(new THREE.CylinderGeometry(.22,.15,1.7,8),mt(0x6b7d4a),0,0,0);body.rotation.z=Math.PI/2;
+ add(new THREE.BoxGeometry(.5,.06,2.6),mt(0x7d8f58),.05,0,0);add(new THREE.BoxGeometry(.3,.05,.95),mt(0x6b7d4a),-.75,0,0);add(new THREE.BoxGeometry(.3,.42,.05),mt(0xd62a1f),-.78,.22,0);
+ add(new THREE.CylinderGeometry(.2,.2,.05,12),mt(0xd62a1f),.2,.18,0).rotation.x=0;
+ const prop=add(new THREE.BoxGeometry(.04,1.2,.07),mt(0x222222),.9,0,0);g.scale.setScalar(1.35);g.rotation.y=row?0:-Math.PI/2;scene.add(g);g.visible=false;
+ const y=6.4,a0=row?BX[f.b]-10:-10,a1=row?BX[f.b]+10:10;
+ tone(130,1.2,.07,'sawtooth');
+ anims.push(t=>{const a=(t-start)/T;if(a<0)return true;g.visible=true;if(a>=1){scene.remove(g);return false}
+  const v=a0+(a1-a0)*a;g.position.set(row?v:c.x,y+Math.sin(a*6)*.05,row?c.z:v);g.rotation.x=Math.sin(a*9)*.05;prop.rotation.x=t/18;
+  if(Math.random()<.7)spawnPart(g.position.clone().add(new THREE.Vector3(row?-1.2:0,0,row?0:-1.2)),{col:0xe8e4d8,size:.3,vel:new THREE.Vector3(0,.1,0),life:.7,grow:1.6,op:.4});return true})}
 function mkHL(col,fillOp){const g=new THREE.Group(),m=new THREE.MeshBasicMaterial({color:col});
  for(const[w,d,x,z]of[[1,.08,0,-.46],[1,.08,0,.46],[.08,1,-.46,0],[.08,1,.46,0]]){const e=new THREE.Mesh(new THREE.BoxGeometry(w,.06,d),m);e.position.set(x,0,z);g.add(e)}
  const f=new THREE.Mesh(new THREE.PlaneGeometry(.92,.92),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:fillOp,depthWrite:false}));f.rotation.x=-Math.PI/2;g.add(f);
@@ -429,7 +534,7 @@ function init3(){
   for(let i=0;i<10;i++){const a=txtSprite(String.fromCharCode(65+i),64,64,44,'#f4e6c8',.6);a.position.set(x0-4.5+i,.55,-5.3);scene.add(a);const n=txtSprite(String(i+1),64,64,40,'#f4e6c8',.6);n.position.set(x0-5.3,.55,-4.5+i);scene.add(n)}
   const sign=txtSprite(b==='T'?'ENEMY WATERS':'YOUR HARBOUR',512,96,64,b==='T'?'#ff8a6a':'#ffc23a',1.1);sign.position.set(x0,1.5,-6.1);scene.add(sign)}
  hlA=mkHL(0xffc23a,.3);const lz=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,4,6),new THREE.MeshBasicMaterial({color:0xffc23a,transparent:true,opacity:.45,blending:THREE.AdditiveBlending,depthWrite:false}));lz.position.y=2;hlA.add(lz);
- hlH=mkHL(0xffffff,.12);
+ hlH=mkHL(0xffffff,.12);for(let i=0;i<10;i++)hlP.push(mkHL(0xff8a3a,.3));
  scenery();buildSky();
  const fit=()=>{const r=cv.getBoundingClientRect();if(!r.width)return;ren.setSize(r.width,r.height,false);cam.aspect=r.width/Math.max(1,r.height);cam.updateProjectionMatrix()};
  new ResizeObserver(fit).observe(cv);fit();
@@ -495,7 +600,7 @@ function updCam(dt,now){
 function draw3(t){
  if(!V.ok)return;const now=performance.now(),dt=Math.min(.05,(t-lastT)/1000||.016);lastT=t;
  if(V.mid!==M.id){V.mid=M.id;landAt.clear();V.hovT=-1}
- for(const f of M.fx)if(!f.s3){f.s3=1;spawnShot(f,now)}
+ for(const f of M.fx)if(!f.s3){f.s3=1;(f.k==='plane'?spawnPlane:spawnShot)(f,now)}
  updWater(t/1000);updFine(t/1000);ambient(t);updGlints(t/1000);syncBoats(t);syncGhost();syncMarkers(now);
  for(let i=anims.length-1;i>=0;i--)if(!anims[i](now,dt))anims.splice(i,1);
  updParts(dt);boatFx(now,t,dt);for(const c of skyObj.c){c.position.x+=c.userData.v*dt;if(c.position.x>190)c.position.x=-190}if(skyObj.st)skyObj.st.material.opacity=.65+.2*Math.sin(t/900);
@@ -507,7 +612,9 @@ function draw3(t){
    spawnPart(new THREE.Vector3(b.position.x-fx*L,.12,b.position.z-fz*L),{col:0xeaf6ff,size:.22,vel:new THREE.Vector3(-fx*.5+(Math.random()-.5)*.3,.05,-fz*.5+(Math.random()-.5)*.3),life:1.3,grow:2.2,op:.55})}});
  beamPivot.rotation.y=t/2600;
  const bt=M.phase==='battle';
- hlA.visible=bt&&M.aim>=0;if(hlA.visible){const p=cellPos('T',M.aim);hlA.position.set(p.x,.17,p.z);hlA.scale.setScalar(1+Math.sin(t/160)*.06)}
+ const usePv=bt&&isMyTurn()&&!!M.pw,pv=usePv?(M.pw==='d'?M.aimD:(M.aim>=0?cellsFor({p:M.pw,c:M.aim,o:M.ori}):[])):[];
+ hlA.visible=bt&&M.aim>=0&&!usePv;if(hlA.visible){const p=cellPos('T',M.aim);hlA.position.set(p.x,.17,p.z);hlA.scale.setScalar(1+Math.sin(t/160)*.06)}
+ hlP.forEach((h,i)=>{h.visible=i<pv.length;if(h.visible){const p=cellPos('T',pv[i]);h.position.set(p.x,.17,p.z);h.scale.setScalar(1+Math.sin(t/160+i)*.05)}});
  hlH.visible=bt&&isMyTurn()&&!V.touch&&V.hovT>=0&&V.hovT!==M.aim&&M.tgt[V.hovT]===0;if(hlH.visible){const p=cellPos('T',V.hovT);hlH.position.set(p.x,.16,p.z)}
  updCam(dt,now);
  const tag=V.want==='T'?'Enemy waters · '+opp.nick:V.want==='M'?'Your harbour · '+nick:'Galle Harbour';if(tag!==V.tagTxt){V.tagTxt=tag;$('#tag').textContent=tag}
@@ -546,14 +653,20 @@ function renderCtl(){
   <div class="row"><button class="btn alt" data-a="rot">${M.hor?'Horizontal ↔':'Vertical ↕'}</button><button class="btn alt" data-a="rand">Random</button><button class="btn alt" data-a="clr">Clear</button></div>
   <button class="btn" data-a="ready" ${all?'':'disabled'}>Ready for battle</button>`}
  else if(M.phase==='wait')ctl.innerHTML='<p class="note" style="text-align:center">Fleet launched. Waiting for the other captain…</p>';
- else if(M.phase==='battle'){const my=isMyTurn();ctl.innerHTML=`<button class="btn fire" data-a="fire" ${my&&M.aim>=0?'':'disabled'}>${my?(M.aim>=0?'Fire at '+coord(M.aim)+'!':'Tap a square to aim'):'Wait for your turn'}</button>`}
+ else if(M.phase==='battle'){const my=isMyTurn(),okAim=M.pw==='d'?M.aimD.length===2:M.aim>=0;let pre='';
+  if(M.pwOn)pre=`<div class="meter"><div class="mbar"><i style="width:${Math.min(100,M.meter/9*100)}%"></i></div><span>Charge ${M.meter}</span></div>
+  <div class="pws">${Object.keys(PW).map(k=>{const P=PW[k];return `<button class="pw ${M.pw===k?'on':''}" data-pw="${k}" ${my&&M.meter>=P.cost?'':'disabled'} title="${P.d}"><b>${P.ic} ${P.n}</b><small>${P.cost} charge</small></button>`}).join('')}</div>
+  ${M.pw==='a'?`<button class="btn alt" data-a="ori">${M.ori?'Column ↕':'Row ↔'} — tap to switch</button>`:''}${M.pw?`<p class="hint">${PW[M.pw].d}${M.pw==='d'?' ('+M.aimD.length+'/2 chosen)':''}</p>`:''}`;
+  ctl.innerHTML=pre+`<button class="btn fire" data-a="fire" ${my&&okAim?'':'disabled'}>${my?(okAim?(M.pw?'Use '+PW[M.pw].n+'!':'Fire at '+coord(M.aim)+'!'):(M.pw==='d'?'Tap two squares':'Tap a square to aim')):'Wait for your turn'}</button>`}
  else if(M.phase==='over')ctl.innerHTML='<button class="btn alt" data-a="results">Show results</button>';
  else ctl.innerHTML='';
 }
 ctl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;au();
+ if(b.dataset.pw){const k=b.dataset.pw;if(!isMyTurn()||M.meter<PW[k].cost)return;M.pw=M.pw===k?null:k;M.aimD=[];if(M.pw==='d')M.aim=-1;sfx.ping();renderCtl();render();return}
  if(b.dataset.s!=null){const k=+b.dataset.s,s=M.fleet[k];M.sel=k;if(s.c>=0){M.hor=s.h;s.c=-1}renderCtl();render();return}
  const a=b.dataset.a;
  if(a==='rot'){M.hor^=1;renderCtl()}
+ else if(a==='ori'){M.ori^=1;renderCtl()}
  else if(a==='rand'){M.fleet=randomFleet(Math.random);M.sel=0;sfx.place();renderCtl();render()}
  else if(a==='clr'){M.fleet.forEach(s=>s.c=-1);M.sel=0;renderCtl();render()}
  else if(a==='ready')ready();
@@ -615,11 +728,14 @@ const IC={boat:'<svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 15h1
  bell:'<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6z" fill="currentColor"/><circle cx="12" cy="20" r="2" fill="currentColor"/></svg>',
  anchor:'<svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v14M7 11h10M4 15c0 4 4 6 8 6s8-2 8-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'};
 const CAPSVG='<svg viewBox="0 0 80 80"><path d="M10 80q30-26 60 0z" fill="#e0402f"/><circle cx="40" cy="42" r="20" fill="#c98f63"/><path d="M14 36q26-34 52 0z" fill="#1e3d63"/><rect x="14" y="34" width="52" height="6" rx="2" fill="#0f2236"/><circle cx="40" cy="25" r="4.5" fill="#ffc23a"/><circle cx="33" cy="43" r="2.2" fill="#1a1109"/><circle cx="47" cy="43" r="2.2" fill="#1a1109"/><path d="M28 52q12-7 24 0q-4 5-12 4q-8 1-12-4z" fill="#e9e5dc"/><path d="M33 60q7 3 14 0" stroke="#7a4a2a" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
+const MDESC={classic:'Classic: one shot per turn.',power:'Power-ups: hits charge your meter. Spend it on Air strike, Cluster shell, Fishing net or Double shot.'};
+const MSEG=()=>`<div class="seg" id="mseg"><button data-m="classic" class="${gmode==='classic'?'on':''}">Classic</button><button data-m="power" class="${gmode==='power'?'on':''}">⚡ Power-ups</button></div><p class="note" id="mdesc" style="margin:-4px 0 0">${MDESC[gmode]}</p>`;
 const TAUNT={easy:'Easy waters, putha. I only fish for fun today.',medium:"Let's see what you've got, machan!",hard:'No mercy in my harbour. Say your prayers!'};
 const DNAME={easy:['Fisherman','Easy'],medium:['Skipper','Medium'],hard:['Admiral','Hard']};
 function menu(){M.mode=null;M.phase='idle';layout();renderCtl();render();
  showOv(`<div class="logo"><div class="l1">${IC.anchor}GALLE HARBOUR${IC.anchor}</div><div class="l2">BATTLESHIP</div><div class="l3 si">ගාල්ල වරාය නාවික යුද්ධය</div></div>
  <div class="cap">${CAPSVG}<div><b>Captain Aiya</b><span id="taunt">${esc(TAUNT[diff])}</span></div></div>
+ ${MSEG()}
  <div class="seg" id="seg">${['easy','medium','hard'].map(d=>`<button data-d="${d}" class="${d===diff?'on':''}">${DNAME[d][0]}<small>${DNAME[d][1]}</small></button>`).join('')}</div>
  <label>Your name<input id="nick" maxlength="16" value="${esc(nick)}"></label>
  <button class="btn ic" data-a="cpu">${IC.boat}Fight Captain Aiya</button>
@@ -631,20 +747,21 @@ function menu(){M.mode=null;M.phase='idle';layout();renderCtl();render();
 function toggleSnd(){muted=!muted;try{localStorage.setItem('galle.mute',muted?'1':'0')}catch(e){}document.querySelectorAll('[data-a=snd]').forEach(x=>x.textContent=muted?'🔇':'🔊');const h=$('#sndTop');if(h)h.textContent=muted?'🔇':'🔊'}
 function saveNick(){const v=($('#nick')?.value||'').trim().slice(0,16);if(v){nick=v;try{localStorage.setItem('galle.nick',v)}catch(e){}}render()}
 ov.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;au();
+ if(b.dataset.m){gmode=b.dataset.m;document.querySelectorAll('#mseg button').forEach(x=>x.classList.toggle('on',x===b));const md=$('#mdesc');if(md)md.textContent=MDESC[gmode];if(M.mode==='online'&&R){R.presence({pwm:gmode==='power'?1:0}).catch(()=>{});lobby()}return}
  if(b.dataset.d){diff=b.dataset.d;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));const tt=$('#taunt');if(tt)tt.textContent=TAUNT[diff];return}
  if(b.dataset.a==='snd'){toggleSnd();return}
  const a=b.dataset.a;
- if(a==='cpu'){saveNick();M.mode='cpu';opp.nick='Captain Aiya';opp.wasHere=false;startMatch('cpu',0,0)}
+ if(a==='cpu'){saveNick();M.mode='cpu';opp.nick='Captain Aiya';opp.wasHere=false;startMatch('cpu',0,0,gmode==='power')}
  else if(a==='create'){saveNick();const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<4;i++)c+=A[Math.floor(Math.random()*A.length)];joinRoom(c)}
  else if(a==='join'){saveNick();const c=($('#code').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length===4)joinRoom(c);else $('#code').focus()}
  else if(a==='ready'){meR.ready=!meR.ready;R&&R.presence({ready:meR.ready}).catch(()=>{});lobby();netUpdate()}
- else if(a==='again'){if(M.mode==='cpu')startMatch('cpu',0,M.first===0?1:0);else{meR.ready=true;R&&R.presence({ready:true}).catch(()=>{});lobby();netUpdate()}}
+ else if(a==='again'){if(M.mode==='cpu')startMatch('cpu',0,M.first===0?1:0,M.pwOn);else{meR.ready=true;R&&R.presence({ready:true}).catch(()=>{});lobby();netUpdate()}}
  else if(a==='leave'||a==='menu')leaveRoom()});
 function showResult(){
- const sh=M.mySh.length,acc=sh?Math.round(M.hits/sh*100):0;
+ const sh=M.mySh.length,cl=M.cells||sh,acc=cl?Math.round(M.hits/cl*100):0,pu=M.mySh.filter(a=>typeof a==='object').length;
  showOv(`<h2>${M.win?'Harbour secured!':'Fleet lost!'}<span class="si">${M.win?'ඔබ දිනුවා! වරාය ඔයාගේ!':'පරදුනා… ඔබේ බෝට්ටු ගිලුනා'}</span></h2>
  <p>${M.walk?esc(opp.nick)+' left the harbour — walkover win.':M.win?'Every enemy boat is at the bottom of Galle harbour.':esc(opp.nick)+' sank your whole fleet.'}</p>
- <div class="pl"><div><span>Shots fired</span><b>${sh}</b></div><div><span>Hits</span><b>${M.hits} (${acc}%)</b></div><div><span>Enemy boats sunk</span><b>${M.tgtSunk.length}/5</b></div></div>
+ <div class="pl"><div><span>Turns taken</span><b>${sh}</b></div><div><span>Hits</span><b>${M.hits} (${acc}%)</b></div>${M.pwOn?`<div><span>Power-ups used</span><b>${pu}</b></div>`:''}<div><span>Enemy boats sunk</span><b>${M.tgtSunk.length}/5</b></div></div>
  <p class="note" id="vfy"></p>
  <div class="row"><button class="btn" data-a="again">${M.mode==='online'?'Rematch':'Play again'}</button><button class="btn alt" data-a="menu">Menu</button></div>`);updateVfy()}
 
@@ -654,7 +771,7 @@ async function joinRoom(c){
  if(!room)return;code=c;netMsg='Joining room '+c+'…';
  try{R=await room.join('galle-'+c.toLowerCase())}catch(e){R=null;netMsg='Could not join that room ('+(e&&e.code||'error')+').';menu();return}
  M.mode='online';M.phase='idle';meR.ready=false;lastGo=null;Object.assign(opp,{nick:'Waiting…',here:false,ready:false,wasHere:false,pr:{}});
- R.presence({nick,ready:false,m:'',rdy:0,sh:[],rs:[],sk:[],fl:null,go:null}).catch(()=>{});
+ R.presence({nick,ready:false,pwm:gmode==='power'?1:0,m:'',rdy:0,sh:[],rs:[],sk:[],fl:null,go:null}).catch(()=>{});
  R.onPeers(()=>netUpdate(),()=>{netMsg='Room connection lost.';R=null;menu()});
  lobby();
 }
@@ -662,6 +779,7 @@ function leaveRoom(){if(R){R.leave().catch(()=>{});R=null}menu()}
 function lobby(){if(M.mode!=='online')return;
  showOv(`<h2>Harbour room<span class="si">කාමරය</span></h2><div class="code">${esc(code)}</div>
  <p class="note">Send your friend this page's link and the code.</p>
+ ${MSEG()}${opp.here&&opp.pr&&opp.pr.pwm!==undefined&&(opp.pr.pwm===1)!==(gmode==='power')?'<p class="note">Your opponent picked a different mode. The room host\'s choice is used.</p>':''}
  <div class="pl"><div><span>${esc(nick)} (you)</span><b class="${meR.ready?'ok':'no'}">${meR.ready?'Ready':'Not ready'}</b></div>
  <div><span>${opp.here?esc(opp.nick):'Waiting for opponent…'}</span><b class="${opp.ready?'ok':'no'}">${opp.here?(opp.ready?'Ready':'Not ready'):''}</b></div></div>
  <div class="row"><button class="btn" data-a="ready">${meR.ready?'Cancel ready':'Ready!'}</button><button class="btn alt" data-a="leave">Leave</button></div>`)}
@@ -670,9 +788,9 @@ function netUpdate(){
  const o=ps.find(p=>!p.sameTab&&p.kind==='viewer');
  if(o){const pr=o.presence||{};opp.pr=pr;opp.here=true;opp.nick=String(pr.nick||'Opponent').slice(0,16);opp.ready=!!pr.ready;
   const go=pr.go,reset={ready:false,rdy:0,sh:[],rs:[],sk:[],fl:null};
-  if(go&&typeof go.id==='string'&&go.id!==lastGo&&meR.ready&&myPeer&&myPeer>o.peer){lastGo=go.id;meR.ready=false;opp.wasHere=true;R.presence({...reset,m:go.id}).catch(()=>{});startMatch(go.id,1,go.first===1?1:0);return}
+  if(go&&typeof go.id==='string'&&go.id!==lastGo&&meR.ready&&myPeer&&myPeer>o.peer){lastGo=go.id;meR.ready=false;opp.wasHere=true;R.presence({...reset,m:go.id}).catch(()=>{});startMatch(go.id,1,go.first===1?1:0,go.pw===1);return}
   if(meR.ready&&opp.ready&&myPeer&&myPeer<o.peer&&(M.phase==='idle'||M.phase==='over')){
-   const g={id:Date.now().toString(36)+Math.floor(Math.random()*1e4),first:Math.random()<.5?0:1};lastGo=g.id;meR.ready=false;opp.wasHere=true;R.presence({...reset,go:g,m:g.id}).catch(()=>{});startMatch(g.id,0,g.first);return}
+   const g={id:Date.now().toString(36)+Math.floor(Math.random()*1e4),first:Math.random()<.5?0:1,pw:gmode==='power'?1:0};lastGo=g.id;meR.ready=false;opp.wasHere=true;R.presence({...reset,go:g,m:g.id}).catch(()=>{});startMatch(g.id,0,g.first,g.pw===1);return}
  }else{opp.here=false;opp.ready=false}
  if((M.phase==='idle'||M.phase==='over')&&!ov.hidden&&(ov.textContent.includes('Harbour room')||meR.ready))lobby();
 }
