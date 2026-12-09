@@ -39,6 +39,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 .stage{position:relative;height:min(64vh,640px);min-height:340px;border-radius:18px;overflow:hidden;box-shadow:0 18px 40px #0009;background:#1a2a52}
 .stage canvas{display:block;width:100%;height:100%;touch-action:manipulation;cursor:crosshair}
 .tag{position:absolute;left:10px;top:10px;background:#08131ccc;border:1px solid var(--line);border-radius:10px;padding:2px 10px;font-weight:800;font-size:14px;pointer-events:none;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cbar{position:absolute;left:0;right:0;height:0;background:#000;z-index:3;transition:height .45s ease;pointer-events:none}.cbar.t{top:0}.cbar.b{bottom:0}.cin .cbar{height:9%}
+.cvig{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .45s;background:radial-gradient(ellipse at center,#0000 45%,#000b 100%)}.cin .cvig{opacity:1}
+.ctitle{position:absolute;left:0;right:0;top:36%;text-align:center;z-index:4;pointer-events:none;font-weight:800;font-size:clamp(28px,9vw,54px);letter-spacing:.14em;color:#fff;text-shadow:0 0 18px var(--gold),0 3px 0 #000;opacity:0}
+.ctitle small{display:block;font-size:.34em;letter-spacing:.3em;color:var(--gold);margin-top:2px}
+.ctitle.go{animation:ctt 1.15s ease-out forwards}@keyframes ctt{0%{opacity:0;transform:scale(2.4)}18%{opacity:1;transform:scale(1)}78%{opacity:1;transform:scale(1.04)}100%{opacity:0;transform:scale(1.12)}}
 .vbox{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
 .vbtn{background:#08131ccc;border:1px solid var(--line);font-size:14px;padding:0 12px;min-height:40px}
 .vbtn[hidden]{display:none}
@@ -58,7 +63,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
  <div class="top"><h1>Galle Harbour <b>Battleship 3D</b></h1><span class="clock" id="clock"></span><button class="btn snd sndh" id="sndTop" aria-label="Sound on or off">🔊</button></div>
  <div class="status" id="status">Open the menu to start</div>
  <div class="fleets"><div class="fl"><b>Enemy fleet</b><span id="fE"></span></div><div class="fl"><b>Your fleet</b><span id="fM"></span></div></div>
- <div class="stage" id="stage"><canvas id="cv3" aria-label="3D Galle harbour with two battle grids"></canvas><div class="tag" id="tag"></div><div class="vbox"><button class="vbtn" id="cbtn"></button><button class="vbtn" id="vbtn" hidden></button><button class="vbtn" id="shbtn"></button></div><div class="toast" id="toast"></div></div>
+ <div class="stage" id="stage"><canvas id="cv3" aria-label="3D Galle harbour with two battle grids"></canvas><div class="tag" id="tag"></div><div class="vbox"><button class="vbtn" id="cbtn"></button><button class="vbtn" id="vbtn" hidden></button><button class="vbtn" id="shbtn"></button><button class="vbtn" id="cinbtn"></button></div><div class="cvig"></div><div class="cbar t"></div><div class="cbar b"></div><div class="ctitle" id="ctitle"></div><div class="toast" id="toast"></div></div>
  <div class="ctl" id="ctl"></div>
  <div class="hint">Tap a square in enemy waters, then press Fire. You get 30 seconds per shot. Use the view button to peek at the other board.</div>
  <div class="foot">Game By LioNKoLLA</div>
@@ -197,6 +202,7 @@ function resolveAct(fleet,hs,act,cache){
  return{rs:obj?rs:rs[0],sks}}
 function fxPush(b,act,cells,kinds,now){
  const p=act&&typeof act==='object'?act.p:null;
+ if(p)M.fx.push({b,k:'title',p,t:now});
  if(p==='a')M.fx.push({b,k:'plane',i:act.c,o:act.o,t:now});
  cells.forEach((c,j)=>{const kk=kinds[j];if(!kk)return;const o={b,i:c,t:now,k:kk};
   if(p==='a'){o.drop=1;o.dur=420;o.dly=((j-4.5+9)/18)*1100}
@@ -320,7 +326,8 @@ function botShoot(){
 }
 
 /* ---------- 3D harbour (three.js) ---------- */
-const V={mode:'auto',orb:{az:0,el:.9,zoom:1},shellOn:true,sh:null,fly:0,ok:!!window.THREE,override:null,auto:'',hovT:-1,touch:false,shake:0,mid:null,want:'B',tagTxt:'',btnTxt:''};
+let VCLK=performance.now();const VN=()=>VCLK;
+const V={cin:true,holds:[],slow:null,plane:null,mode:'auto',orb:{az:0,el:.9,zoom:1},shellOn:true,sh:null,fly:0,ok:!!window.THREE,override:null,auto:'',hovT:-1,touch:false,shake:0,mid:null,want:'B',tagTxt:'',btnTxt:''};
 const BX={T:-7,M:7},FLY=620,SG={};
 let ren,scene,cam,ray,water,wPos,wBase,ptex,hlA,hlH,hlP=[],ghost=null,ghostK=-1,gMat,beamPivot,camPos,camLook,lastT=0;
 let fine,fPos,fBase;const skyObj={c:[],st:null,sun:null},ripples=[],boardPlanes=[],boatsM=[],boatsT=[],markers=new Map(),parts=[],anims=[],landAt=new Map(),bgBoats=[],texts=[];
@@ -416,7 +423,7 @@ function updParts(dt){for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.age+
  if(a>=1){scene.remove(q.s);q.s.material.dispose();parts.splice(i,1);continue}
  q.v.y-=q.grav*dt;q.s.position.addScaledVector(q.v,dt);q.s.scale.setScalar(q.size*(1+q.grow*a));q.s.material.opacity=q.op*(1-a)}}
 function ringFx(p){addRipple(p.x,p.z,p.big?.3:.2,3.4);const m=new THREE.Mesh(SG.ring,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false}));
- m.rotation.x=-Math.PI/2;m.position.set(p.x,.14,p.z);scene.add(m);const t0=performance.now();
+ m.rotation.x=-Math.PI/2;m.position.set(p.x,.14,p.z);scene.add(m);const t0=VN();
  anims.push(now=>{const a=(now-t0)/900;if(a>=1){scene.remove(m);m.material.dispose();return false}m.scale.setScalar(1+a*4);m.material.opacity=.8*(1-a);return true})}
 function impact(p,k){p=p.clone();p.y=.2;
  if(k==='scan'){for(let j=0;j<12;j++)spawnPart(p,{col:0xa8ecff,size:.18,vel:new THREE.Vector3((Math.random()-.5)*1.6,2+Math.random()*2,(Math.random()-.5)*1.6),life:.8,grav:8,op:.9});ringFx(p);return}
@@ -427,7 +434,7 @@ function impact(p,k){p=p.clone();p.y=.2;
   ringFx(p);V.shake=big?.7:.35;
   addRipple(p.x,p.z,big?.6:.42,5.4);
   for(let r=0;r<(big?2:1);r++){const m=new THREE.Mesh(SG.ring,new THREE.MeshBasicMaterial({color:big?0xffb347:0xfff1d0,transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
-   m.rotation.x=-Math.PI/2;m.position.set(p.x,.18,p.z);scene.add(m);const t0=performance.now()+r*160;
+   m.rotation.x=-Math.PI/2;m.position.set(p.x,.18,p.z);scene.add(m);const t0=VN()+r*160;
    anims.push(now=>{const a=(now-t0)/700;if(a<0)return true;if(a>=1){scene.remove(m);m.material.dispose();return false}m.scale.setScalar(1+a*(big?11:8));m.material.opacity=.9*(1-a)*(1-a);return true})}
   for(let j=0;j<(big?34:18);j++)spawnPart(p,{col:0xeaf8ff,size:.16+Math.random()*.16,vel:new THREE.Vector3((Math.random()-.5)*2.4,4+Math.random()*4,(Math.random()-.5)*2.4),life:1,grav:11,op:.95})}}
 function spawnShot(f,start){
@@ -440,6 +447,14 @@ function spawnShot(f,start){
   if(Math.random()<.8)spawnPart(m.position,{col:0xd8d0c4,size:.22,vel:new THREE.Vector3(0,.2,0),life:.45,grow:1.4,op:.55});
   if(Math.random()<.6)spawnPart(m.position,{col:0xffb347,size:.1,vel:new THREE.Vector3((Math.random()-.5)*.4,0,(Math.random()-.5)*.4),life:.3,add:true});
   if(q>=1){scene.remove(m);impact(to,f.k);return false}return true})}
+const CPRE=650;
+function cinStart(f,now){if(!V.cin)return;const e=$('#ctitle'),mine=f.b==='T',nm=(PW[f.p]||{n:'Power-up'}).n.toUpperCase();
+ e.innerHTML=(mine?'':'INCOMING<br>')+nm+'<small>'+(mine?'FIRE!':'TAKE COVER')+'</small>';e.classList.remove('go');void e.offsetWidth;e.classList.add('go');
+ $('#stage').classList.add('cin');tone(mine?196:110,.5,.09,'sawtooth');tone(mine?392:147,.4,.07,'square',.12);
+ clearTimeout(cinStart.t);cinStart.t=setTimeout(()=>$('#stage').classList.remove('cin'),(CPRE+1100+1500)/1)}
+function cinHold(b,now,len){const hs=V.holds;let last=now;for(const h of hs)if(h.until>last)last=h.until;
+ const mine=hs.find(h=>h.b===b&&h.until>now);if(mine){mine.until=Math.max(mine.until,now+len);return}
+ hs.push({b,from:last>now?last:now,until:(last>now?last:now)+len})}
 function spawnPlane(f,start){
  const c=cellPos(f.b,f.i),row=!f.o,T=1100,g=new THREE.Group(),mt=col=>new THREE.MeshStandardMaterial({color:col,flatShading:true,roughness:.6});
  const add=(geo,m,x,y,z)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o};
@@ -449,7 +464,8 @@ function spawnPlane(f,start){
  const prop=add(new THREE.BoxGeometry(.04,1.2,.07),mt(0x222222),.9,0,0);g.scale.setScalar(1.35);g.rotation.y=row?0:-Math.PI/2;scene.add(g);g.visible=false;
  const y=6.4,a0=row?BX[f.b]-10:-10,a1=row?BX[f.b]+10:10;
  tone(130,1.2,.07,'sawtooth');
- anims.push(t=>{const a=(t-start)/T;if(a<0)return true;g.visible=true;if(a>=1){scene.remove(g);return false}
+ anims.push(t=>{const a=(t-start)/T;if(a<0)return true;g.visible=true;if(a>=1){scene.remove(g);if(V.plane&&V.plane.g===g)V.plane=null;return false}
+  V.plane={g,a,row,b:f.b};
   const v=a0+(a1-a0)*a;g.position.set(row?v:c.x,y+Math.sin(a*6)*.05,row?c.z:v);g.rotation.x=Math.sin(a*9)*.05;prop.rotation.x=t/18;
   if(Math.random()<.7)spawnPart(g.position.clone().add(new THREE.Vector3(row?-1.2:0,0,row?0:-1.2)),{col:0xe8e4d8,size:.3,vel:new THREE.Vector3(0,.1,0),life:.7,grow:1.6,op:.4});return true})}
 function mkHL(col,fillOp){const g=new THREE.Group(),m=new THREE.MeshBasicMaterial({color:col});
@@ -578,7 +594,7 @@ function updCam(dt,now){
  let want=V.override||auto;if(V.mode==='both')want='B';
  const over=M.phase==='over'&&(V.mode==='auto'||V.mode==='both');
  if(over)want='B';
- const hd=V.hold;if(hd&&now<hd.until&&!over&&V.mode!=='both'&&V.mode!=='orbit'&&M.phase==='battle')want=hd.b;
+ V.holds=V.holds.filter(h=>h.until>now);const hd=V.holds.find(h=>h.from<=now);if(hd&&!over&&V.mode!=='both'&&V.mode!=='orbit'&&M.phase==='battle')want=hd.b;
  V.want=want;
  const vf=cam.fov*Math.PI/180,hf=2*Math.atan(Math.tan(vf/2)*cam.aspect),halfW=want==='B'?13.8:6.5;
  let d=Math.max(halfW/Math.tan(hf/2),7/Math.tan(vf/2))*1.06;
@@ -595,13 +611,20 @@ function updCam(dt,now){
  if(sh&&V.shellOn&&V.mode==='auto'&&!over&&now<sh.until){
   const dv=sh.to.clone().sub(sh.from);dv.y=0;dv.normalize();
   pos.copy(sh.p).addScaledVector(dv,-3.8);pos.y+=2.1;pos.z+=1.6;lk=sh.p.clone().lerp(sh.to,.3);k=1-Math.pow(.0004,dt)}
+ const pl=V.plane;
+ if(pl&&V.cin&&V.mode==='auto'&&!over&&pl.a<1.02){const pp=pl.g.position,e=Math.min(1,pl.a*1.3);
+  if(pl.row)pos.set(pp.x-3.6+e*1.5,2.6+e*5,pp.z+8-e*1.5);else pos.set(pp.x+8-e*1.5,2.6+e*5,pp.z-3.6+e*1.5);
+  lk=pp.clone();lk.y=.8;k=1-Math.pow(.0006,dt)}
  camPos.lerp(pos,k);camLook.lerp(lk,k);cam.position.copy(camPos);
  if(V.shake>0){cam.position.x+=(Math.random()-.5)*V.shake;cam.position.y+=(Math.random()-.5)*V.shake;V.shake=Math.max(0,V.shake-dt*1.4)}
  cam.lookAt(camLook)}
 function draw3(t){
- if(!V.ok)return;const now=performance.now(),dt=Math.min(.05,(t-lastT)/1000||.016);lastT=t;
+ if(!V.ok)return;const rdt=Math.min(.05,(t-lastT)/1000||.016);lastT=t;const sl=V.slow&&VCLK>=V.slow.a&&VCLK<V.slow.b?.3:1;if(V.slow&&VCLK>=V.slow.b)V.slow=null;const dt=rdt*sl;VCLK+=dt*1000;const now=VCLK;
  if(V.mid!==M.id){V.mid=M.id;landAt.clear();V.hovT=-1}
- for(const f of M.fx)if(!f.s3){f.s3=1;(f.k==='plane'?spawnPlane:spawnShot)(f,now);const u=now+(f.dly||0)+(f.k==='plane'?1100:(f.dur||FLY))+1100;if(!V.hold||V.hold.b!==f.b||u>V.hold.until)V.hold={b:f.b,until:Math.max(u,V.hold&&V.hold.b===f.b?V.hold.until:0)}}
+ for(const f of M.fx)if(!f.s3){f.s3=1;if(f.k==='title'){cinStart(f,now);continue}
+  const pw=f.k==='plane'||f.dly!==undefined,pre=pw&&V.cin?CPRE:0,st=now+pre;(f.k==='plane'?spawnPlane:spawnShot)(f,st);
+  if(pw){const len=(f.k==='plane'?1100:(f.dly||0)+(f.dur||FLY))+pre+900;cinHold(f.b,now,len)}
+  if(pw&&V.cin&&f.k!=='plane'&&f.k!=='scan'){const la=st+(f.dly||0)+(f.dur||FLY);if(!V.slow||la-130<V.slow.a)V.slow={a:la-130,b:la+120}}}
  updWater(t/1000);updFine(t/1000);ambient(t);updGlints(t/1000);syncBoats(t);syncGhost();syncMarkers(now);
  for(let i=anims.length-1;i>=0;i--)if(!anims[i](now,dt))anims.splice(i,1);
  updParts(dt);boatFx(now,t,dt);for(const c of skyObj.c){c.position.x+=c.userData.v*dt;if(c.position.x>190)c.position.x=-190}if(skyObj.st)skyObj.st.material.opacity=.65+.2*Math.sin(t/900);
@@ -617,7 +640,7 @@ function draw3(t){
  hlA.visible=bt&&M.aim>=0&&!usePv;if(hlA.visible){const p=cellPos('T',M.aim);hlA.position.set(p.x,.17,p.z);hlA.scale.setScalar(1+Math.sin(t/160)*.06)}
  hlP.forEach((h,i)=>{h.visible=i<pv.length;if(h.visible){const p=cellPos('T',pv[i]);h.position.set(p.x,.17,p.z);h.scale.setScalar(1+Math.sin(t/160+i)*.05)}});
  hlH.visible=bt&&isMyTurn()&&!V.touch&&V.hovT>=0&&V.hovT!==M.aim&&M.tgt[V.hovT]===0;if(hlH.visible){const p=cellPos('T',V.hovT);hlH.position.set(p.x,.16,p.z)}
- updCam(dt,now);
+ updCam(rdt,now);
  const tag=V.want==='T'?'Enemy waters · '+opp.nick:V.want==='M'?'Your harbour · '+nick:'Galle Harbour';if(tag!==V.tagTxt){V.tagTxt=tag;$('#tag').textContent=tag}
  const vb=$('#vbtn'),showB=(bt||M.phase==='over')&&(V.mode==='auto'||V.mode==='top'),bx=V.want==='T'?'👁 View your harbour':'👁 View enemy waters';vb.hidden=!showB;if(bx!==V.btnTxt){V.btnTxt=bx;vb.textContent=bx}
  ren.render(scene,cam)}
@@ -626,9 +649,10 @@ if(!V.ok)$('#stage').insertAdjacentHTML('beforeend','<div class="nogl">3D could 
 $('#sndTop').addEventListener('click',()=>toggleSnd());$('#sndTop').textContent=muted?'🔇':'🔊';
 $('#vbtn').addEventListener('click',()=>{au();V.override=V.want==='T'?'M':'T'});
 const MODES=[['auto','📷 Auto'],['top','📷 Top-down'],['both','📷 Both boards'],['orbit','📷 Free (drag)']];
-function camBtn(){$('#cbtn').textContent=MODES.find(m=>m[0]===V.mode)[1];$('#shbtn').textContent='🎬 Shell cam: '+(V.shellOn?'on':'off')}
+function camBtn(){$('#cbtn').textContent=MODES.find(m=>m[0]===V.mode)[1];$('#shbtn').textContent='🎬 Shell cam: '+(V.shellOn?'on':'off');$('#cinbtn').textContent='🎞 Cinematic: '+(V.cin?'on':'off')}
 $('#cbtn').addEventListener('click',()=>{au();const i=MODES.findIndex(m=>m[0]===V.mode);V.mode=MODES[(i+1)%MODES.length][0];V.override=null;V.orb={az:0,el:.9,zoom:1};camBtn()});
 $('#shbtn').addEventListener('click',()=>{au();V.shellOn=!V.shellOn;camBtn()});
+$('#cinbtn').addEventListener('click',()=>{au();V.cin=!V.cin;if(!V.cin)$('#stage').classList.remove('cin');camBtn()});
 camBtn();
 
 /* ---------- ui ---------- */
