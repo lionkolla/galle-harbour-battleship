@@ -359,7 +359,7 @@ function scenery(){
  [[-36,-27.5,1.1],[-28,-28,.9],[-17,-29,1.2],[-10,-27.5,1],[8,-28,1.1],[19,-27.5,.95],[27,-28.5,1.2],[34,-27.5,1],[44,-28,1.1]].forEach(([x,z,s])=>palm(x,3.1,z,s));
  for(const[x,z,r,h]of[[-50,-70,22,16],[-15,-80,26,20],[25,-75,24,15],[60,-68,20,13]]){const c=new THREE.Mesh(new THREE.ConeGeometry(r,h,7),mt(0x2e5a3a));c.position.set(x,h/2-1,z);scene.add(c)}
  const sun=new THREE.Sprite(new THREE.SpriteMaterial({map:ptex,color:0xffd38a,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));sun.scale.setScalar(22);sun.position.set(-60,12,-110);scene.add(sun);
- [[-26,-14],[-15,-18],[3,-16],[21,-17],[30,-12],[-31,-6],[31,5],[-31,8]].forEach(([x,z],j)=>{const b=makeBoat(j%5);b.position.set(x,0,z);b.rotation.y=j%2?Math.PI:0;b.scale.setScalar(.9);b.userData.k=j%5;b.userData.s=.8+(j%3)*.3;scene.add(b);bgBoats.push(b)})}
+ [[-26,-12],[-15,-18],[3,-15],[21,-20],[30,-9.5],[-31,-9.5],[31,10.5],[-31,12.5]].forEach(([x,z],j)=>{const b=makeBoat(j%5);b.position.set(x,0,z);b.rotation.y=j%2?Math.PI:0;b.scale.setScalar(.9);b.userData.k=j%5;b.userData.s=.8+(j%3)*.3;scene.add(b);bgBoats.push(b)})}
 
 function init3(){
  const cv=$('#cv3');
