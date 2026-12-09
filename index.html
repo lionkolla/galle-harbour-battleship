@@ -127,12 +127,12 @@ function nextUnplaced(){const i=M.fleet.findIndex(s=>s.c<0);return i<0?-1:i}
 function ready(){if(M.fleet.some(s=>s.c<0))return;M.rdy=true;M.phase='wait';
  if(M.mode==='cpu'){M.phase='battle';layout()}else pub();renderCtl();render()}
 const cv3=$('#cv3');
-cv3.addEventListener('pointermove',e=>{const p=pick(e);if(M.phase==='place')M.hov=p&&p.b==='M'?p.c:-1;else V.hovT=p&&p.b==='T'?p.c:-1});
+cv3.addEventListener('pointermove',e=>{const p=pick(e);if(p&&p.c!==lastHovR&&!V.touch){lastHovR=p.c;const q=cellPos(p.b,p.c);addRipple(q.x,q.z,.05,2.2)}if(M.phase==='place')M.hov=p&&p.b==='M'?p.c:-1;else V.hovT=p&&p.b==='T'?p.c:-1});
 cv3.addEventListener('pointerleave',()=>{M.hov=-1;V.hovT=-1});
 cv3.addEventListener('pointerdown',e=>{const p=pick(e);if(!p)return;if(M.phase==='battle'){if(p.b==='T')aimAt(p.c);return}
  if(M.phase!=='place'||p.b!=='M')return;au();const c=p.c;M.hov=c;
  const sel=M.fleet[M.sel];
- if(sel&&sel.c<0){if(canPlace(M.fleet,sel,c,M.hor)){sel.c=c;sel.h=M.hor;sfx.place();M.sel=Math.max(0,nextUnplaced())}else toast("Can't place there")}
+ if(sel&&sel.c<0){if(canPlace(M.fleet,sel,c,M.hor)){sel.c=c;sel.h=M.hor;sfx.place();{const q=cellPos('M',c);addRipple(q.x,q.z,.22,3)}M.sel=Math.max(0,nextUnplaced())}else toast("Can't place there")}
  else{const o=occupied(M.fleet,null)[c];if(o>=0){const s=M.fleet[o];M.sel=o;M.hor=s.h;s.c=-1;sfx.ping()}}
  renderCtl();render()});
 
@@ -204,7 +204,7 @@ function botShoot(){
 const V={ok:!!window.THREE,override:null,auto:'',hovT:-1,touch:false,shake:0,mid:null,want:'B',tagTxt:'',btnTxt:''};
 const BX={T:-7,M:7},FLY=620,SG={};
 let ren,scene,cam,ray,water,wPos,wBase,ptex,hlA,hlH,ghost=null,ghostK=-1,gMat,beamPivot,camPos,camLook,lastT=0;
-const boardPlanes=[],boatsM=[],boatsT=[],markers=new Map(),parts=[],anims=[],landAt=new Map(),bgBoats=[],texts=[];
+let fine,fPos,fBase;const ripples=[],boardPlanes=[],boatsM=[],boatsT=[],markers=new Map(),parts=[],anims=[],landAt=new Map(),bgBoats=[],texts=[];
 function cellPos(b,i){return new THREE.Vector3(BX[b]+cc(i)-4.5,0,rr(i)-4.5)}
 function txtSprite(t,w,h,px,col,scale){const c=document.createElement('canvas');c.width=w;c.height=h;const tx=new THREE.CanvasTexture(c);tx.encoding=THREE.sRGBEncoding;
  const draw=()=>{const g=c.getContext('2d');g.clearRect(0,0,w,h);g.font=`800 ${px}px "Baloo 2","Noto Sans Sinhala",sans-serif`;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=px*.18;g.strokeStyle='#1a0f08d0';g.strokeText(t,w/2,h/2+px*.06);g.fillStyle=col;g.fillText(t,w/2,h/2+px*.06);tx.needsUpdate=true};
@@ -290,7 +290,7 @@ function spawnPart(p,o){if(parts.length>520)return;
 function updParts(dt){for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.age+=dt;const a=q.age/q.life;
  if(a>=1){scene.remove(q.s);q.s.material.dispose();parts.splice(i,1);continue}
  q.v.y-=q.grav*dt;q.s.position.addScaledVector(q.v,dt);q.s.scale.setScalar(q.size*(1+q.grow*a));q.s.material.opacity=q.op*(1-a)}}
-function ringFx(p){const m=new THREE.Mesh(SG.ring,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false}));
+function ringFx(p){addRipple(p.x,p.z,p.big?.3:.2,3.4);const m=new THREE.Mesh(SG.ring,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false}));
  m.rotation.x=-Math.PI/2;m.position.set(p.x,.14,p.z);scene.add(m);const t0=performance.now();
  anims.push(now=>{const a=(now-t0)/900;if(a>=1){scene.remove(m);m.material.dispose();return false}m.scale.setScalar(1+a*4);m.material.opacity=.8*(1-a);return true})}
 function impact(p,k){p=p.clone();p.y=.2;
@@ -357,8 +357,11 @@ function init3(){
  const pc=document.createElement('canvas');pc.width=pc.height=64;const px=pc.getContext('2d'),rg=px.createRadialGradient(32,32,0,32,32,32);
  rg.addColorStop(0,'#fff');rg.addColorStop(.4,'#ffffffaa');rg.addColorStop(1,'#fff0');px.fillStyle=rg;px.fillRect(0,0,64,64);ptex=new THREE.CanvasTexture(pc);
  const wg=new THREE.PlaneGeometry(220,220,90,90);wg.rotateX(-Math.PI/2);
- water=new THREE.Mesh(wg,new THREE.MeshStandardMaterial({color:0x0f4a6a,roughness:1,metalness:0}));water.receiveShadow=true;scene.add(water);
+ water=new THREE.Mesh(wg,new THREE.MeshStandardMaterial({color:0x0f4a6a,roughness:.55,metalness:0}));water.receiveShadow=true;scene.add(water);
  wPos=wg.attributes.position;wBase=Float32Array.from(wPos.array);
+ const fg=new THREE.PlaneGeometry(34,17,136,68);fg.rotateX(-Math.PI/2);
+ fine=new THREE.Mesh(fg,new THREE.MeshStandardMaterial({color:0x0f4a6a,roughness:1,metalness:0,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));fine.receiveShadow=true;fine.position.set(0,0,0);scene.add(fine);
+ fPos=fg.attributes.position;fBase=Float32Array.from(fPos.array);
  Object.assign(SG,{buoy:new THREE.CylinderGeometry(.13,.16,.28,10),buoyM:new THREE.MeshStandardMaterial({color:0xf4f4f0,roughness:.5}),ball:new THREE.SphereGeometry(.09,8,6),ballM:new THREE.MeshBasicMaterial({color:0x7fd7ff}),
   ring:new THREE.RingGeometry(.22,.3,24),ringM:new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,side:THREE.DoubleSide,depthWrite:false}),
   disc:new THREE.CircleGeometry(.36,16),scorch:new THREE.MeshBasicMaterial({color:0x111111,transparent:true,opacity:.5,depthWrite:false}),
@@ -384,10 +387,22 @@ function init3(){
  if(document.fonts)document.fonts.ready.then(()=>texts.forEach(d=>d()));
  for(const k of['splash','boom','sunk']){const f=sfx[k];sfx[k]=()=>{tone(70,.2,.3,'sine');nz(.12,1800,.15);setTimeout(f,FLY)}}
 }
+let nextDrop=0,lastHovR=-1;
+function ambient(t){if(t<nextDrop)return;nextDrop=t+900+Math.random()*1500;const b=Math.random()<.5?'T':'M',i=Math.floor(Math.random()*100),p=cellPos(b,i);addRipple(p.x+(Math.random()-.5)*.6,p.z+(Math.random()-.5)*.6,.06,2.4)}
 function pick(e){if(!V.ok)return null;V.touch=!!e.pointerType&&e.pointerType!=='mouse';const r=$('#cv3').getBoundingClientRect();
  ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),cam);
  const h=ray.intersectObjects(boardPlanes)[0];if(!h)return null;const b=h.object.userData.b,x=Math.floor(h.point.x-(BX[b]-5)),z=Math.floor(h.point.z+5);
  return x<0||x>9||z<0||z>9?null:{b,c:z*N+x}}
+function addRipple(x,z,amp,speed){const t=performance.now()/1000;if(ripples.length>14)ripples.shift();ripples.push({x,z,t0:t,amp:amp||.18,sp:speed||3.2})}
+function updFine(t){
+ for(let i=ripples.length-1;i>=0;i--)if(t-ripples[i].t0>3.4)ripples.splice(i,1);
+ const a=fPos.array,n=ripples.length;
+ for(let i=0;i<a.length;i+=3){const x=fBase[i],z=fBase[i+2];let h=Math.sin(x*.45+t*1.1)*.06+Math.cos(z*.38+t*.9)*.06+Math.sin((x+z)*.2+t*.6)*.05-.08;
+  for(let j=0;j<n;j++){const q=ripples[j],dx=x-q.x,dz=z-q.z,d=Math.sqrt(dx*dx+dz*dz),age=t-q.t0,u=d-age*q.sp;
+   if(u>.6||u<-3.6)continue
+   const env=Math.exp(-(u+.9)*(u+.9)*.6)*Math.exp(-age*.9)/(1+d*.55);h+=q.amp*1.7*Math.sin(u*5.2)*env}
+  a[i+1]=h}
+ fPos.needsUpdate=true;fine.geometry.computeVertexNormals()}
 function updWater(t){const a=wPos.array;for(let i=0;i<a.length;i+=3){const x=wBase[i],z=wBase[i+2];a[i+1]=Math.sin(x*.45+t*1.1)*.06+Math.cos(z*.38+t*.9)*.06+Math.sin((x+z)*.2+t*.6)*.05-.08}
  wPos.needsUpdate=true;water.geometry.computeVertexNormals()}
 function updCam(dt,now){
@@ -405,7 +420,7 @@ function draw3(t){
  if(!V.ok)return;const now=performance.now(),dt=Math.min(.05,(t-lastT)/1000||.016);lastT=t;
  if(V.mid!==M.id){V.mid=M.id;landAt.clear();V.hovT=-1}
  for(const f of M.fx)if(!f.s3){f.s3=1;spawnShot(f,now)}
- updWater(t/1000);syncBoats(t);syncGhost();syncMarkers(now);
+ updWater(t/1000);updFine(t/1000);ambient(t);syncBoats(t);syncGhost();syncMarkers(now);
  for(let i=anims.length-1;i>=0;i--)if(!anims[i](now,dt))anims.splice(i,1);
  updParts(dt);
  bgBoats.forEach((b,i)=>{b.position.y=Math.sin(t/800+i)*.05;b.rotation.z=Math.sin(t/1000+i)*.05;
