@@ -217,7 +217,7 @@ function hullGeo(len,w,h){const L=len*.9,hw=w/2,x0=-L/2,x1=L/2,s=new THREE.Shape
 function sail(g,x,y,hgt,wid,col){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,hgt,0,wid,hgt*.15,0],3));geo.computeVertexNormals();
  const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:col,side:THREE.DoubleSide,roughness:.9}));m.position.set(x,y,0);m.castShadow=true;g.add(m)}
 function makeBoat(k){
- const len=SH[k].len,g=new THREE.Group();g.rotation.order='YXZ';
+ const len=SH[k].len,g=new THREE.Group();g.userData.len=len;g.rotation.order='YXZ';
  const mt=c=>new THREE.MeshStandardMaterial({color:c,roughness:.65,flatShading:true});
  const add=(geo,m,x,y,z,ry,rz)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);if(ry)o.rotation.y=ry;if(rz)o.rotation.z=rz;o.castShadow=true;o.receiveShadow=true;g.add(o);return o};
  const oru=k===4,w=oru?.3:.66,h=oru?.24:.34,base=-.14,top=base+h;
@@ -298,7 +298,12 @@ function impact(p,k){p=p.clone();p.y=.2;
  else{const big=k==='sunk';
   for(let j=0;j<(big?55:30);j++)spawnPart(p,{col:j%3?0xff7a1f:0xffd23a,size:.3+Math.random()*.4,vel:new THREE.Vector3((Math.random()-.5)*4,2+Math.random()*4,(Math.random()-.5)*4),life:.7,grav:6,add:true});
   for(let j=0;j<(big?16:8);j++)spawnPart(p,{col:0x3a3530,size:.5,vel:new THREE.Vector3((Math.random()-.5),1+Math.random()*1.5,(Math.random()-.5)),life:1.8,grow:2.5,op:.7});
-  ringFx(p);V.shake=big?.7:.35}}
+  ringFx(p);V.shake=big?.7:.35;
+  addRipple(p.x,p.z,big?.6:.42,5.4);
+  for(let r=0;r<(big?2:1);r++){const m=new THREE.Mesh(SG.ring,new THREE.MeshBasicMaterial({color:big?0xffb347:0xfff1d0,transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
+   m.rotation.x=-Math.PI/2;m.position.set(p.x,.18,p.z);scene.add(m);const t0=performance.now()+r*160;
+   anims.push(now=>{const a=(now-t0)/700;if(a<0)return true;if(a>=1){scene.remove(m);m.material.dispose();return false}m.scale.setScalar(1+a*(big?11:8));m.material.opacity=.9*(1-a)*(1-a);return true})}
+  for(let j=0;j<(big?34:18);j++)spawnPart(p,{col:0xeaf8ff,size:.16+Math.random()*.16,vel:new THREE.Vector3((Math.random()-.5)*2.4,4+Math.random()*4,(Math.random()-.5)*2.4),life:1,grav:11,op:.95})}}
 function spawnShot(f,now){
  const b=f.b,to=cellPos(b,f.i),from=new THREE.Vector3(b==='T'?BX.M-5.6:BX.T+5.6,.9,4.6);
  landAt.set(b+f.i,now+FLY);const m=new THREE.Mesh(SG.shell,SG.shellM);m.position.copy(from);scene.add(m);
@@ -388,12 +393,25 @@ function init3(){
  for(const k of['splash','boom','sunk']){const f=sfx[k];sfx[k]=()=>{tone(70,.2,.3,'sine');nz(.12,1800,.15);setTimeout(f,FLY)}}
 }
 let nextDrop=0,lastHovR=-1;
+let nextBR=0,nextFoam=0;const glints=[];
+function glintInit(){for(let i=0;i<46;i++){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:ptex,color:0xfff0c8,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));sp.scale.setScalar(.16);scene.add(sp);glints.push({sp,i:-1,ph:Math.random()*6,sp2:3+Math.random()*4})}}
+function updGlints(t){if(!glints.length)glintInit();const a=fPos.array,cnt=a.length/3;
+ for(const g of glints){const v=Math.sin(t*g.sp2+g.ph);
+  if(g.i<0||v<-.98){let k=0;for(;k<14;k++){const i=Math.floor(Math.random()*cnt);if(a[i*3+1]>-.045&&Math.abs(fBase[i*3])<12.5&&Math.abs(fBase[i*3+2])<6){g.i=i;break}}if(k===14)g.i=-1}
+  if(g.i<0){g.sp.material.opacity=0;continue}
+  g.sp.position.set(fBase[g.i*3],a[g.i*3+1]+.05,fBase[g.i*3+2]);g.sp.material.opacity=Math.max(0,v)*.85;g.sp.scale.setScalar(.12+Math.max(0,v)*.14)}}
+function boatFx(now,t,dt){
+ const all=[...boatsM,...boatsT].filter(g=>g&&g.visible);
+ if(now>nextBR&&all.length){nextBR=now+350;const g=all[Math.floor(Math.random()*all.length)];addRipple(g.position.x,g.position.z,.055,1.7)}
+ if(now>nextFoam){nextFoam=now+170;for(const g of all){if(!g.userData.dark||g.userData.sink<.35)continue;
+  const L=g.userData.len||3,ang=g.rotation.y,fx=Math.cos(ang),fz=-Math.sin(ang),o=(Math.random()-.5)*L*.8;
+  spawnPart(new THREE.Vector3(g.position.x+fx*o+(Math.random()-.5)*.5,.12,g.position.z+fz*o+(Math.random()-.5)*.5),{col:0xf4fbff,size:.3,vel:new THREE.Vector3((Math.random()-.5)*.15,.02,(Math.random()-.5)*.15),life:2.4,grow:2,op:.5})}}}
 function ambient(t){if(t<nextDrop)return;nextDrop=t+900+Math.random()*1500;const b=Math.random()<.5?'T':'M',i=Math.floor(Math.random()*100),p=cellPos(b,i);addRipple(p.x+(Math.random()-.5)*.6,p.z+(Math.random()-.5)*.6,.06,2.4)}
 function pick(e){if(!V.ok)return null;V.touch=!!e.pointerType&&e.pointerType!=='mouse';const r=$('#cv3').getBoundingClientRect();
  ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),cam);
  const h=ray.intersectObjects(boardPlanes)[0];if(!h)return null;const b=h.object.userData.b,x=Math.floor(h.point.x-(BX[b]-5)),z=Math.floor(h.point.z+5);
  return x<0||x>9||z<0||z>9?null:{b,c:z*N+x}}
-function addRipple(x,z,amp,speed){const t=performance.now()/1000;if(ripples.length>14)ripples.shift();ripples.push({x,z,t0:t,amp:amp||.18,sp:speed||3.2})}
+function addRipple(x,z,amp,speed){const t=performance.now()/1000;if(ripples.length>24)ripples.shift();ripples.push({x,z,t0:t,amp:amp||.18,sp:speed||3.2})}
 function updFine(t){
  for(let i=ripples.length-1;i>=0;i--)if(t-ripples[i].t0>3.4)ripples.splice(i,1);
  const a=fPos.array,n=ripples.length;
@@ -420,9 +438,9 @@ function draw3(t){
  if(!V.ok)return;const now=performance.now(),dt=Math.min(.05,(t-lastT)/1000||.016);lastT=t;
  if(V.mid!==M.id){V.mid=M.id;landAt.clear();V.hovT=-1}
  for(const f of M.fx)if(!f.s3){f.s3=1;spawnShot(f,now)}
- updWater(t/1000);updFine(t/1000);ambient(t);syncBoats(t);syncGhost();syncMarkers(now);
+ updWater(t/1000);updFine(t/1000);ambient(t);updGlints(t/1000);syncBoats(t);syncGhost();syncMarkers(now);
  for(let i=anims.length-1;i>=0;i--)if(!anims[i](now,dt))anims.splice(i,1);
- updParts(dt);
+ updParts(dt);boatFx(now,t,dt);
  bgBoats.forEach((b,i)=>{b.position.y=Math.sin(t/800+i)*.05;b.rotation.z=Math.sin(t/1000+i)*.05;
   const fx=Math.cos(b.rotation.y),fz=-Math.sin(b.rotation.y);b.position.x+=fx*b.userData.s*dt;b.position.z+=fz*b.userData.s*dt;
   if(Math.abs(b.position.x)>44)b.position.x=-Math.sign(b.position.x)*44;
