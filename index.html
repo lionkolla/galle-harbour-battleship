@@ -55,7 +55,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 .fire:active{transform:translateY(3px);box-shadow:0 2px 0 #6a160c}
 </style>
 <div class="wrap">
- <div class="top"><h1>Galle Harbour <b>Battleship 3D</b></h1><span class="clock" id="clock"></span></div>
+ <div class="top"><h1>Galle Harbour <b>Battleship 3D</b></h1><span class="clock" id="clock"></span><button class="btn snd sndh" id="sndTop" aria-label="Sound on or off">🔊</button></div>
  <div class="status" id="status">Open the menu to start</div>
  <div class="fleets"><div class="fl"><b>Enemy fleet</b><span id="fE"></span></div><div class="fl"><b>Your fleet</b><span id="fM"></span></div></div>
  <div class="stage" id="stage"><canvas id="cv3" aria-label="3D Galle harbour with two battle grids"></canvas><div class="tag" id="tag"></div><div class="vbox"><button class="vbtn" id="cbtn"></button><button class="vbtn" id="vbtn" hidden></button><button class="vbtn" id="shbtn"></button></div><div class="toast" id="toast"></div></div>
@@ -67,6 +67,25 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 <style>
 .ov{position:fixed;inset:0;background:#06111ab8;backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5;overflow:auto}
 .ov[hidden]{display:none}
+.ov.menu{background:linear-gradient(180deg,#06111a40 0%,#06111a99 55%,#06111af0 100%);backdrop-filter:none}
+body.menu-on .stage{position:fixed;inset:0;height:100vh;min-height:0;border-radius:0;z-index:4;box-shadow:none}
+body.menu-on .vbox,body.menu-on .tag{display:none}
+.card.menu{background:#08131cc7;backdrop-filter:blur(7px);border-color:#ffffff22;width:min(430px,100%);gap:10px;position:relative}
+.logo{text-align:center;padding:10px 10px 9px;border-radius:14px;background:linear-gradient(180deg,#7a5230,#4f321b);border:3px solid #2c1a0d;box-shadow:inset 0 2px 0 #ffffff26,0 6px 0 #1c1108,0 12px 22px #0008;position:relative;margin:10px 6px 4px}
+.logo::before,.logo::after{content:"";position:absolute;top:-16px;width:3px;height:14px;background:#c9a56a;border-radius:2px}
+.logo::before{left:22px}.logo::after{right:22px}
+.logo .l1{font-weight:800;font-size:14px;letter-spacing:.32em;color:#ffe3a0;display:flex;align-items:center;justify-content:center;gap:8px}
+.logo .l2{font-weight:800;font-size:38px;line-height:.95;color:#ff5a3a;text-shadow:0 3px 0 #6a160c,0 0 18px #ff5a3a55}
+.logo .l3{color:#ffc23a;font-size:15px;margin-top:2px}
+.cap{display:flex;gap:10px;align-items:center;background:#0a1620;border:1px solid var(--line);border-radius:14px;padding:8px 10px}
+.cap svg{width:56px;height:56px;flex:none;border-radius:50%;background:#1d3a50;border:2px solid var(--gold)}
+.cap b{display:block;font-size:15px}.cap span{color:var(--dim);font-size:13px;line-height:1.3}
+.seg button small{display:block;font-size:11px;font-weight:500;opacity:.8;line-height:1}
+.btn.ic{display:flex;align-items:center;justify-content:center;gap:10px}
+.btn.snd{min-height:36px;min-width:40px;background:#1f3a50;border-radius:10px;font-size:16px;padding:0;flex:none}
+.btn.sndh{margin-left:6px}
+.card details summary{cursor:pointer;color:var(--dim);font-size:14px}
+.mfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--dim);font-size:12px}
 .card{width:min(460px,100%);background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:20px;display:grid;gap:12px;box-shadow:0 30px 60px #000a}
 .card h2{margin:0;font-size:34px;line-height:1.05;font-weight:800}.card h2 span{display:block;font-size:20px;color:var(--gold)}
 .card p{margin:0;color:var(--dim)}
@@ -101,9 +120,10 @@ function validShip(e){return e&&Number.isInteger(e.k)&&e.k>=0&&e.k<5&&(e.h===0||
 function validateFleet(f){if(!Array.isArray(f)||f.length!==5)return null;const out=[];for(let k=0;k<5;k++){const e=f.find(x=>x&&x.k===k);if(!validShip(e))return null;out.push({k,len:SH[k].len,c:e.c,h:e.h})}const o=new Array(100).fill(0);for(const s of out)for(const i of cellsOf(s)){if(o[i])return null;o[i]=1}return out}
 
 /* ---------- audio ---------- */
+let muted=false;try{muted=localStorage.getItem('galle.mute')==='1'}catch(e){}
 let ac=null;function au(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}}
-function tone(f,d,g,w,dl){if(!ac)return;const t=ac.currentTime+(dl||0),o=ac.createOscillator(),gn=ac.createGain();o.type=w||'triangle';o.frequency.value=f;gn.gain.setValueAtTime(g,t);gn.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(gn).connect(ac.destination);o.start(t);o.stop(t+d)}
-function nz(d,f,g){if(!ac)return;const t=ac.currentTime,b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*(1-i/x.length)**2;const s=ac.createBufferSource();s.buffer=b;const l=ac.createBiquadFilter();l.type='lowpass';l.frequency.value=f;const gn=ac.createGain();gn.gain.value=g;s.connect(l).connect(gn).connect(ac.destination);s.start(t)}
+function tone(f,d,g,w,dl){if(!ac||muted)return;const t=ac.currentTime+(dl||0),o=ac.createOscillator(),gn=ac.createGain();o.type=w||'triangle';o.frequency.value=f;gn.gain.setValueAtTime(g,t);gn.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(gn).connect(ac.destination);o.start(t);o.stop(t+d)}
+function nz(d,f,g){if(!ac||muted)return;const t=ac.currentTime,b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*(1-i/x.length)**2;const s=ac.createBufferSource();s.buffer=b;const l=ac.createBiquadFilter();l.type='lowpass';l.frequency.value=f;const gn=ac.createGain();gn.gain.value=g;s.connect(l).connect(gn).connect(ac.destination);s.start(t)}
 const sfx={ping:()=>tone(1500,.08,.08,'sine'),place:()=>tone(440,.07,.12),splash:()=>nz(.35,900,.5),boom:()=>{nz(.5,500,.9);tone(90,.4,.3,'sawtooth')},sunk:()=>{nz(.6,400,.9);tone(220,.4,.2,'sawtooth');tone(165,.6,.2,'sawtooth',.2)},win:()=>{tone(784,.2,.2);tone(1046,.3,.18,'triangle',.12);tone(1318,.5,.15,'triangle',.24)},lose:()=>tone(110,.7,.3,'sawtooth')};
 
 /* ---------- state ---------- */
@@ -495,6 +515,7 @@ function draw3(t){
  ren.render(scene,cam)}
 if(V.ok){try{init3()}catch(e){V.ok=false;console.error(e)}}
 if(!V.ok)$('#stage').insertAdjacentHTML('beforeend','<div class="nogl">3D could not start on this device (WebGL or the 3D library is unavailable). Try another browser.</div>');
+$('#sndTop').addEventListener('click',()=>toggleSnd());$('#sndTop').textContent=muted?'🔇':'🔊';
 $('#vbtn').addEventListener('click',()=>{au();V.override=V.want==='T'?'M':'T'});
 const MODES=[['auto','📷 Auto'],['top','📷 Top-down'],['both','📷 Both boards'],['orbit','📷 Free (drag)']];
 function camBtn(){$('#cbtn').textContent=MODES.find(m=>m[0]===V.mode)[1];$('#shbtn').textContent='🎬 Shell cam: '+(V.shellOn?'on':'off')}
@@ -587,20 +608,31 @@ function sbRoom(){return{
    onPeers(u,l){upd=u;lost=l},
    leave(){return sbClient.removeChannel(ch)}}}}}
 const ov=$('#ov');let netMsg='Checking online…',room=null,R=null,code='';
-function showOv(h){ov.innerHTML=`<div class="card">${h}</div>`;ov.hidden=false}
-function hideOv(){ov.hidden=true}
+function showOv(h,cls){cls=cls||(h.includes('class="code"')?'menu':'');ov.className='ov'+(cls?' menu':'');ov.innerHTML=`<div class="card${cls?' menu':''}">${h}</div>`;ov.hidden=false;document.body.classList.toggle('menu-on',!!cls)}
+function hideOv(){ov.hidden=true;document.body.classList.remove('menu-on')}
+const IC={boat:'<svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 15h18l-2.5 5h-13z" fill="currentColor"/><path d="M12 3v10M12 3l6 7h-6" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+ flag:'<svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 3v18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 4h13l-3 4 3 4H5z" fill="currentColor"/></svg>',
+ bell:'<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6z" fill="currentColor"/><circle cx="12" cy="20" r="2" fill="currentColor"/></svg>',
+ anchor:'<svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v14M7 11h10M4 15c0 4 4 6 8 6s8-2 8-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'};
+const CAPSVG='<svg viewBox="0 0 80 80"><path d="M10 80q30-26 60 0z" fill="#e0402f"/><circle cx="40" cy="42" r="20" fill="#c98f63"/><path d="M14 36q26-34 52 0z" fill="#1e3d63"/><rect x="14" y="34" width="52" height="6" rx="2" fill="#0f2236"/><circle cx="40" cy="25" r="4.5" fill="#ffc23a"/><circle cx="33" cy="43" r="2.2" fill="#1a1109"/><circle cx="47" cy="43" r="2.2" fill="#1a1109"/><path d="M28 52q12-7 24 0q-4 5-12 4q-8 1-12-4z" fill="#e9e5dc"/><path d="M33 60q7 3 14 0" stroke="#7a4a2a" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
+const TAUNT={easy:'Easy waters, putha. I only fish for fun today.',medium:"Let's see what you've got, machan!",hard:'No mercy in my harbour. Say your prayers!'};
+const DNAME={easy:['Fisherman','Easy'],medium:['Skipper','Medium'],hard:['Admiral','Hard']};
 function menu(){M.mode=null;M.phase='idle';layout();renderCtl();render();
- showOv(`<h2>Galle Harbour Battleship<span class="si">ගාල්ල වරාය නාවික යුද්ධය</span></h2>
- <ol class="rules"><li>Place your 5 fishing boats in the harbour: Big Trawler, Multi-day Boat, Dhoni, Fibreglass Boat and Oru.</li><li>Take turns calling a square. Hit, miss or sunk is reported straight away.</li><li>Sink all 5 of the other captain's boats first to win.</li><li>You get 30 seconds per shot.</li></ol>
+ showOv(`<div class="logo"><div class="l1">${IC.anchor}GALLE HARBOUR${IC.anchor}</div><div class="l2">BATTLESHIP</div><div class="l3 si">ගාල්ල වරාය නාවික යුද්ධය</div></div>
+ <div class="cap">${CAPSVG}<div><b>Captain Aiya</b><span id="taunt">${esc(TAUNT[diff])}</span></div></div>
+ <div class="seg" id="seg">${['easy','medium','hard'].map(d=>`<button data-d="${d}" class="${d===diff?'on':''}">${DNAME[d][0]}<small>${DNAME[d][1]}</small></button>`).join('')}</div>
  <label>Your name<input id="nick" maxlength="16" value="${esc(nick)}"></label>
- <div class="seg" id="seg">${['easy','medium','hard'].map(d=>`<button data-d="${d}" class="${d===diff?'on':''}">${d[0].toUpperCase()+d.slice(1)}</button>`).join('')}</div>
- <button class="btn" data-a="cpu">Fight Captain Aiya (CPU)</button>
- <button class="btn alt" data-a="create" ${!room?'disabled':''}>Create online room</button>
- <div class="row"><input id="code" maxlength="4" placeholder="CODE" style="text-transform:uppercase;text-align:center;letter-spacing:.2em"><button class="btn alt" data-a="join" ${!room?'disabled':''}>Join</button></div>
- <p class="note">${esc(netMsg)}</p>`)}
+ <button class="btn ic" data-a="cpu">${IC.boat}Fight Captain Aiya</button>
+ <button class="btn alt ic" data-a="create" ${!room?'disabled':''}>${IC.flag}Create online room</button>
+ <div class="row"><input id="code" maxlength="4" placeholder="CODE" style="text-transform:uppercase;text-align:center;letter-spacing:.2em"><button class="btn alt ic" data-a="join" ${!room?'disabled':''}>${IC.bell}Join</button></div>
+ <p class="note">${esc(netMsg)}</p>
+ <details><summary>How to play</summary><ol class="rules"><li>Place your 5 fishing boats: Big Trawler, Multi-day Boat, Dhoni, Fibreglass Boat and Oru.</li><li>Take turns calling a square. Hit, miss or sunk is reported at once.</li><li>Sink all 5 of the other captain's boats first. You get 30 seconds per shot.</li></ol></details>
+ <div class="mfoot"><span>Game By LioNKoLLA</span><button class="btn snd" data-a="snd" aria-label="Sound on or off">${muted?'🔇':'🔊'}</button></div>`,'menu')}
+function toggleSnd(){muted=!muted;try{localStorage.setItem('galle.mute',muted?'1':'0')}catch(e){}document.querySelectorAll('[data-a=snd]').forEach(x=>x.textContent=muted?'🔇':'🔊');const h=$('#sndTop');if(h)h.textContent=muted?'🔇':'🔊'}
 function saveNick(){const v=($('#nick')?.value||'').trim().slice(0,16);if(v){nick=v;try{localStorage.setItem('galle.nick',v)}catch(e){}}render()}
 ov.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;au();
- if(b.dataset.d){diff=b.dataset.d;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));return}
+ if(b.dataset.d){diff=b.dataset.d;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));const tt=$('#taunt');if(tt)tt.textContent=TAUNT[diff];return}
+ if(b.dataset.a==='snd'){toggleSnd();return}
  const a=b.dataset.a;
  if(a==='cpu'){saveNick();M.mode='cpu';opp.nick='Captain Aiya';opp.wasHere=false;startMatch('cpu',0,0)}
  else if(a==='create'){saveNick();const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<4;i++)c+=A[Math.floor(Math.random()*A.length)];joinRoom(c)}
