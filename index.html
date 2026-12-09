@@ -578,6 +578,7 @@ function updCam(dt,now){
  let want=V.override||auto;if(V.mode==='both')want='B';
  const over=M.phase==='over'&&(V.mode==='auto'||V.mode==='both');
  if(over)want='B';
+ const hd=V.hold;if(hd&&now<hd.until&&!over&&V.mode!=='both'&&V.mode!=='orbit'&&M.phase==='battle')want=hd.b;
  V.want=want;
  const vf=cam.fov*Math.PI/180,hf=2*Math.atan(Math.tan(vf/2)*cam.aspect),halfW=want==='B'?13.8:6.5;
  let d=Math.max(halfW/Math.tan(hf/2),7/Math.tan(vf/2))*1.06;
@@ -600,7 +601,7 @@ function updCam(dt,now){
 function draw3(t){
  if(!V.ok)return;const now=performance.now(),dt=Math.min(.05,(t-lastT)/1000||.016);lastT=t;
  if(V.mid!==M.id){V.mid=M.id;landAt.clear();V.hovT=-1}
- for(const f of M.fx)if(!f.s3){f.s3=1;(f.k==='plane'?spawnPlane:spawnShot)(f,now)}
+ for(const f of M.fx)if(!f.s3){f.s3=1;(f.k==='plane'?spawnPlane:spawnShot)(f,now);const u=now+(f.dly||0)+(f.k==='plane'?1100:(f.dur||FLY))+1100;if(!V.hold||V.hold.b!==f.b||u>V.hold.until)V.hold={b:f.b,until:Math.max(u,V.hold&&V.hold.b===f.b?V.hold.until:0)}}
  updWater(t/1000);updFine(t/1000);ambient(t);updGlints(t/1000);syncBoats(t);syncGhost();syncMarkers(now);
  for(let i=anims.length-1;i>=0;i--)if(!anims[i](now,dt))anims.splice(i,1);
  updParts(dt);boatFx(now,t,dt);for(const c of skyObj.c){c.position.x+=c.userData.v*dt;if(c.position.x>190)c.position.x=-190}if(skyObj.st)skyObj.st.material.opacity=.65+.2*Math.sin(t/900);
