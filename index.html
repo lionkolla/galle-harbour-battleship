@@ -39,7 +39,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 .stage{position:relative;height:min(64vh,640px);min-height:340px;border-radius:18px;overflow:hidden;box-shadow:0 18px 40px #0009;background:#1a2a52}
 .stage canvas{display:block;width:100%;height:100%;touch-action:manipulation;cursor:crosshair}
 .tag{position:absolute;left:10px;top:10px;background:#08131ccc;border:1px solid var(--line);border-radius:10px;padding:2px 10px;font-weight:800;font-size:14px;pointer-events:none;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.vbtn{position:absolute;right:10px;top:10px;background:#08131ccc;border:1px solid var(--line);font-size:14px;padding:0 12px;min-height:40px}
+.vbox{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.vbtn{background:#08131ccc;border:1px solid var(--line);font-size:14px;padding:0 12px;min-height:40px}
 .vbtn[hidden]{display:none}
 .nogl{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:var(--dim);background:#0a1822}
 .toast{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) scale(.7);background:#08131cee;border:2px solid var(--gold);padding:6px 16px;border-radius:14px;font-weight:800;font-size:19px;opacity:0;transition:.25s;pointer-events:none;text-align:center;max-width:88%;z-index:2}
@@ -57,7 +58,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
  <div class="top"><h1>Galle Harbour <b>Battleship 3D</b></h1><span class="clock" id="clock"></span></div>
  <div class="status" id="status">Open the menu to start</div>
  <div class="fleets"><div class="fl"><b>Enemy fleet</b><span id="fE"></span></div><div class="fl"><b>Your fleet</b><span id="fM"></span></div></div>
- <div class="stage" id="stage"><canvas id="cv3" aria-label="3D Galle harbour with two battle grids"></canvas><div class="tag" id="tag"></div><button class="vbtn" id="vbtn" hidden></button><div class="toast" id="toast"></div></div>
+ <div class="stage" id="stage"><canvas id="cv3" aria-label="3D Galle harbour with two battle grids"></canvas><div class="tag" id="tag"></div><div class="vbox"><button class="vbtn" id="cbtn"></button><button class="vbtn" id="vbtn" hidden></button><button class="vbtn" id="shbtn"></button></div><div class="toast" id="toast"></div></div>
  <div class="ctl" id="ctl"></div>
  <div class="hint">Tap a square in enemy waters, then press Fire. You get 30 seconds per shot. Use the view button to peek at the other board.</div>
  <div class="foot">Game By LioNKoLLA</div>
@@ -129,12 +130,25 @@ function ready(){if(M.fleet.some(s=>s.c<0))return;M.rdy=true;M.phase='wait';
 const cv3=$('#cv3');
 cv3.addEventListener('pointermove',e=>{const p=pick(e);if(p&&p.c!==lastHovR&&!V.touch){lastHovR=p.c;const q=cellPos(p.b,p.c);addRipple(q.x,q.z,.05,2.2)}if(M.phase==='place')M.hov=p&&p.b==='M'?p.c:-1;else V.hovT=p&&p.b==='T'?p.c:-1});
 cv3.addEventListener('pointerleave',()=>{M.hov=-1;V.hovT=-1});
-cv3.addEventListener('pointerdown',e=>{const p=pick(e);if(!p)return;if(M.phase==='battle'){if(p.b==='T')aimAt(p.c);return}
+function tap(e){const p=pick(e);if(!p)return;if(M.phase==='battle'){if(p.b==='T')aimAt(p.c);return}
  if(M.phase!=='place'||p.b!=='M')return;au();const c=p.c;M.hov=c;
  const sel=M.fleet[M.sel];
  if(sel&&sel.c<0){if(canPlace(M.fleet,sel,c,M.hor)){sel.c=c;sel.h=M.hor;sfx.place();{const q=cellPos('M',c);addRipple(q.x,q.z,.22,3)}M.sel=Math.max(0,nextUnplaced())}else toast("Can't place there")}
  else{const o=occupied(M.fleet,null)[c];if(o>=0){const s=M.fleet[o];M.sel=o;M.hor=s.h;s.c=-1;sfx.ping()}}
- renderCtl();render()});
+ renderCtl();render()}
+{const ptrs=new Map();let down=null,pinch=0;
+ cv3.addEventListener('pointerdown',e=>{ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(V.mode!=='orbit'){tap(e);return}
+  down={x:e.clientX,y:e.clientY,moved:false,id:e.pointerId};if(ptrs.size===2){const[a,b]=[...ptrs.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y);down.moved=true}});
+ cv3.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const o=ptrs.get(e.pointerId);
+  if(V.mode==='orbit'&&down){
+   if(ptrs.size===2){ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch)V.orb.zoom=Math.min(2.2,Math.max(.4,V.orb.zoom*pinch/d));pinch=d;return}
+   if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>6)down.moved=true;
+   if(down.moved){V.orb.az-=(e.clientX-o.x)*.008;V.orb.el=Math.min(1.45,Math.max(.25,V.orb.el+(e.clientY-o.y)*.006))}}
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY})});
+ const up=e=>{ptrs.delete(e.pointerId);if(V.mode==='orbit'&&down&&down.id===e.pointerId){if(!down.moved)tap(e);down=null}if(ptrs.size<2)pinch=0};
+ cv3.addEventListener('pointerup',up);cv3.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);down=null});
+ cv3.addEventListener('wheel',e=>{if(V.mode!=='orbit')return;e.preventDefault();V.orb.zoom=Math.min(2.2,Math.max(.4,V.orb.zoom*(1+Math.sign(e.deltaY)*.1)))},{passive:false})}
 
 /* ---------- battle ---------- */
 function aimAt(c){if(M.phase!=='battle')return;au();if(M.tgt[c]!==0){toast('Already fired at '+coord(c));return}M.aim=c;sfx.ping();renderCtl();render()}
@@ -201,7 +215,7 @@ function botShoot(){
 }
 
 /* ---------- 3D harbour (three.js) ---------- */
-const V={ok:!!window.THREE,override:null,auto:'',hovT:-1,touch:false,shake:0,mid:null,want:'B',tagTxt:'',btnTxt:''};
+const V={mode:'auto',orb:{az:0,el:.9,zoom:1},shellOn:true,sh:null,fly:0,ok:!!window.THREE,override:null,auto:'',hovT:-1,touch:false,shake:0,mid:null,want:'B',tagTxt:'',btnTxt:''};
 const BX={T:-7,M:7},FLY=620,SG={};
 let ren,scene,cam,ray,water,wPos,wBase,ptex,hlA,hlH,ghost=null,ghostK=-1,gMat,beamPivot,camPos,camLook,lastT=0;
 let fine,fPos,fBase;const ripples=[],boardPlanes=[],boatsM=[],boatsT=[],markers=new Map(),parts=[],anims=[],landAt=new Map(),bgBoats=[],texts=[];
@@ -306,7 +320,7 @@ function impact(p,k){p=p.clone();p.y=.2;
   for(let j=0;j<(big?34:18);j++)spawnPart(p,{col:0xeaf8ff,size:.16+Math.random()*.16,vel:new THREE.Vector3((Math.random()-.5)*2.4,4+Math.random()*4,(Math.random()-.5)*2.4),life:1,grav:11,op:.95})}}
 function spawnShot(f,now){
  const b=f.b,to=cellPos(b,f.i),from=new THREE.Vector3(b==='T'?BX.M-5.6:BX.T+5.6,.9,4.6);
- landAt.set(b+f.i,now+FLY);const m=new THREE.Mesh(SG.shell,SG.shellM);m.position.copy(from);scene.add(m);
+ landAt.set(b+f.i,now+FLY);V.sh={p:null,from,to,until:now+FLY+700};const m=new THREE.Mesh(SG.shell,SG.shellM);m.position.copy(from);scene.add(m);V.sh.p=m.position;
  for(let j=0;j<8;j++)spawnPart(from,{col:0xffb347,size:.4,vel:new THREE.Vector3(Math.random()-.5,Math.random()*1.5,Math.random()-.5).multiplyScalar(1.5),life:.35,add:true});
  const arc=4+from.distanceTo(to)*.15;
  anims.push(t=>{const a=Math.min(1,(t-now)/FLY);m.position.lerpVectors(from,to,a);m.position.y+=Math.sin(a*Math.PI)*arc;
@@ -426,12 +440,26 @@ function updWater(t){const a=wPos.array;for(let i=0;i<a.length;i+=3){const x=wBa
 function updCam(dt,now){
  const auto=M.phase==='battle'?(isMyTurn()?'T':'M'):(M.phase==='over'||M.phase==='idle')?'B':'M';
  if(auto!==V.auto){V.auto=auto;V.override=null}
- const want=V.override||auto;V.want=want;
+ let want=V.override||auto;if(V.mode==='both')want='B';
+ const over=M.phase==='over'&&(V.mode==='auto'||V.mode==='both');
+ if(over)want='B';
+ V.want=want;
  const vf=cam.fov*Math.PI/180,hf=2*Math.atan(Math.tan(vf/2)*cam.aspect),halfW=want==='B'?13.8:6.5;
- const d=Math.max(halfW/Math.tan(hf/2),7/Math.tan(vf/2))*1.06;
- const look=new THREE.Vector3(want==='B'?0:BX[want],0,.7),pos=look.clone().addScaledVector(new THREE.Vector3(0,1.25,1).normalize(),d);
+ let d=Math.max(halfW/Math.tan(hf/2),7/Math.tan(vf/2))*1.06;
+ let dir=new THREE.Vector3(0,1.25,1).normalize();
+ const look=new THREE.Vector3(want==='B'?0:BX[want],0,.7);
+ if(V.mode==='top'){dir.set(0,1,.07).normalize();d=Math.max(halfW/Math.tan(hf/2),6.2/Math.tan(vf/2))*1.04}
+ if(V.mode==='orbit'){const o=V.orb;dir.set(Math.sin(o.az)*Math.cos(o.el),Math.sin(o.el),Math.cos(o.az)*Math.cos(o.el)).normalize();d*=o.zoom*1.05}
+ if(over){V.fly+=dt;const a=V.fly*.28,R=Math.max(26,d*.95),h=Math.max(14,d*.55);look.set(0,0,0);dir.set(Math.sin(a)*R,h,Math.cos(a)*R).normalize();d=Math.hypot(R,h)}
+ else V.fly=0;
+ const pos=look.clone().addScaledVector(dir,d);
  if(M.phase==='idle')pos.x+=Math.sin(now/5000)*7;
- const k=1-Math.pow(.03,dt);camPos.lerp(pos,k);camLook.lerp(look,k);cam.position.copy(camPos);
+ let k=1-Math.pow(.03,dt),lk=look;
+ const sh=V.sh;
+ if(sh&&V.shellOn&&V.mode==='auto'&&!over&&now<sh.until){
+  const dv=sh.to.clone().sub(sh.from);dv.y=0;dv.normalize();
+  pos.copy(sh.p).addScaledVector(dv,-3.8);pos.y+=2.1;pos.z+=1.6;lk=sh.p.clone().lerp(sh.to,.3);k=1-Math.pow(.0004,dt)}
+ camPos.lerp(pos,k);camLook.lerp(lk,k);cam.position.copy(camPos);
  if(V.shake>0){cam.position.x+=(Math.random()-.5)*V.shake;cam.position.y+=(Math.random()-.5)*V.shake;V.shake=Math.max(0,V.shake-dt*1.4)}
  cam.lookAt(camLook)}
 function draw3(t){
@@ -453,11 +481,16 @@ function draw3(t){
  hlH.visible=bt&&isMyTurn()&&!V.touch&&V.hovT>=0&&V.hovT!==M.aim&&M.tgt[V.hovT]===0;if(hlH.visible){const p=cellPos('T',V.hovT);hlH.position.set(p.x,.16,p.z)}
  updCam(dt,now);
  const tag=V.want==='T'?'Enemy waters · '+opp.nick:V.want==='M'?'Your harbour · '+nick:'Galle Harbour';if(tag!==V.tagTxt){V.tagTxt=tag;$('#tag').textContent=tag}
- const vb=$('#vbtn'),showB=bt||M.phase==='over',bx=V.want==='T'?'👁 View your harbour':'👁 View enemy waters';vb.hidden=!showB;if(bx!==V.btnTxt){V.btnTxt=bx;vb.textContent=bx}
+ const vb=$('#vbtn'),showB=(bt||M.phase==='over')&&(V.mode==='auto'||V.mode==='top'),bx=V.want==='T'?'👁 View your harbour':'👁 View enemy waters';vb.hidden=!showB;if(bx!==V.btnTxt){V.btnTxt=bx;vb.textContent=bx}
  ren.render(scene,cam)}
 if(V.ok){try{init3()}catch(e){V.ok=false;console.error(e)}}
 if(!V.ok)$('#stage').insertAdjacentHTML('beforeend','<div class="nogl">3D could not start on this device (WebGL or the 3D library is unavailable). Try another browser.</div>');
 $('#vbtn').addEventListener('click',()=>{au();V.override=V.want==='T'?'M':'T'});
+const MODES=[['auto','📷 Auto'],['top','📷 Top-down'],['both','📷 Both boards'],['orbit','📷 Free (drag)']];
+function camBtn(){$('#cbtn').textContent=MODES.find(m=>m[0]===V.mode)[1];$('#shbtn').textContent='🎬 Shell cam: '+(V.shellOn?'on':'off')}
+$('#cbtn').addEventListener('click',()=>{au();const i=MODES.findIndex(m=>m[0]===V.mode);V.mode=MODES[(i+1)%MODES.length][0];V.override=null;V.orb={az:0,el:.9,zoom:1};camBtn()});
+$('#shbtn').addEventListener('click',()=>{au();V.shellOn=!V.shellOn;camBtn()});
+camBtn();
 
 /* ---------- ui ---------- */
 function chips(f,sunkFn){return SH.map(s=>`<i class="ch ${sunkFn(s)?'x':''}" title="${s.n}" style="--n:${s.len};background:${HULL[s.k]}"></i>`).join('')}
