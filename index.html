@@ -118,7 +118,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* ---------- fleet & grid maths ---------- */
 const N=10,TURN_MS=30000;
-const SH=[{k:0,n:'Big Trawler',len:5},{k:1,n:'Multi-day Boat',len:4},{k:2,n:'Dhoni',len:3},{k:3,n:'Fibreglass Boat',len:3},{k:4,n:'Oru',len:2}];
+const SH=[{k:0,n:'Maha Nawa',len:5},{k:1,n:'Dolosmahe Nawa',len:4},{k:2,n:'Kalu Mora',len:3},{k:3,n:'Fort Light',len:3},{k:4,n:'Oru',len:2}];
 const HULL=['#d62a1f','#2f7fd6','#f2b134','#2fae5c','#e9e1c8'];
 const cc=i=>i%N,rr=i=>Math.floor(i/N),coord=i=>String.fromCharCode(65+cc(i))+(rr(i)+1);
 const cellsOf=s=>{const a=[];for(let j=0;j<s.len;j++)a.push(s.c+(s.h?j:j*N));return a};
@@ -767,7 +767,7 @@ function menu(){M.mode=null;M.phase='idle';layout();renderCtl();render();
  <button class="btn alt ic" data-a="create" ${!room?'disabled':''}>${IC.flag}Create online room</button>
  <div class="row"><input id="code" maxlength="4" placeholder="CODE" style="text-transform:uppercase;text-align:center;letter-spacing:.2em"><button class="btn alt ic" data-a="join" ${!room?'disabled':''}>${IC.bell}Join</button></div>
  <p class="note">${esc(netMsg)}</p>
- <details><summary>How to play</summary><ol class="rules"><li>Place your 5 fishing boats: Big Trawler, Multi-day Boat, Dhoni, Fibreglass Boat and Oru.</li><li>Take turns calling a square. Hit, miss or sunk is reported at once.</li><li>Sink all 5 of the other captain's boats first. You get 30 seconds per shot.</li></ol></details>
+ <details><summary>How to play</summary><ol class="rules"><li>Place your 5 fishing boats: Maha Nawa, Dolosmahe Nawa, Kalu Mora, Fort Light and Oru.</li><li>Take turns calling a square. Hit, miss or sunk is reported at once.</li><li>Sink all 5 of the other captain's boats first. You get 30 seconds per shot.</li></ol></details>
  <div class="mfoot"><span>Game By LioNKoLLA</span><button class="btn snd" data-a="snd" aria-label="Sound on or off">${muted?'🔇':'🔊'}</button></div>`,'menu')}
 function toggleSnd(){muted=!muted;try{localStorage.setItem('galle.mute',muted?'1':'0')}catch(e){}document.querySelectorAll('[data-a=snd]').forEach(x=>x.textContent=muted?'🔇':'🔊');const h=$('#sndTop');if(h)h.textContent=muted?'🔇':'🔊'}
 function saveNick(){const v=($('#nick')?.value||'').trim().slice(0,16);if(v){nick=v;try{localStorage.setItem('galle.nick',v)}catch(e){}}render()}
