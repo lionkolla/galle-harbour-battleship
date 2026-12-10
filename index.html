@@ -63,7 +63,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
  <div class="top"><h1>Galle Harbour <b>Battleship 3D</b></h1><span class="clock" id="clock"></span><button class="btn snd sndh" id="sndTop" aria-label="Sound on or off">🔊</button></div>
  <div class="status" id="status">Open the menu to start</div>
  <div class="fleets"><div class="fl"><b>Enemy fleet</b><span id="fE"></span></div><div class="fl"><b>Your fleet</b><span id="fM"></span></div></div>
- <div class="stage" id="stage"><canvas id="cv3" aria-label="3D Galle harbour with two battle grids"></canvas><div class="tag" id="tag"></div><div class="vbox"><button class="vbtn" id="cbtn"></button><button class="vbtn" id="vbtn" hidden></button><button class="vbtn" id="shbtn"></button><button class="vbtn" id="cinbtn"></button></div><div class="cvig"></div><div class="cbar t"></div><div class="cbar b"></div><div class="ctitle" id="ctitle"></div><div class="toast" id="toast"></div></div>
+ <div class="stage" id="stage"><canvas id="cv3" aria-label="3D Galle harbour with two battle grids"></canvas><div class="tag" id="tag"></div><div class="vbox"><button class="vbtn" id="cbtn"></button><button class="vbtn" id="vbtn" hidden></button><button class="vbtn" id="shbtn"></button><button class="vbtn" id="cinbtn"></button></div><button class="vbtn" id="skbtn" hidden style="position:absolute;right:10px;bottom:10px;z-index:5">⏭ Skip</button><div class="cvig"></div><div class="cbar t"></div><div class="cbar b"></div><div class="ctitle" id="ctitle"></div><div class="toast" id="toast"></div></div>
  <div class="ctl" id="ctl"></div>
  <div class="hint">Tap a square in enemy waters, then press Fire. You get 30 seconds per shot. Use the view button to peek at the other board.</div>
  <div class="foot">Game By LioNKoLLA</div>
@@ -283,8 +283,11 @@ function pullResults(){
 }
 function endGame(win){
  if(M.phase==='over')return;M.phase='over';M.win=win;M.deadline=0;if(M.mode==='cpu')M.oFleet=B.fleet.map(s=>({...s}));
- pub();layout();renderCtl();render();(win?sfx.win:sfx.lose)();setTimeout(showResult,1500);
+ pub();layout();renderCtl();render();(win?sfx.win:sfx.lose)();waitRes(M.id,performance.now());
 }
+function showResultOnce(){if(M.rsShown===M.id||M.phase!=='over')return;M.rsShown=M.id;showResult()}
+function waitRes(id,t0){if(M.id!==id||M.rsShown===id)return;const el=performance.now()-t0,busy=V.ok&&V.cin&&(V.holds.some(h=>h.until>VCLK)||V.slow);
+ if(el<1500||(busy&&el<5000)){setTimeout(()=>waitRes(id,t0),150);return}showResultOnce()}
 function verify(f){const hs=new Set(),cache={};for(let i=0;i<M.mySh.length;i++){if(M.myRs[i]===undefined)continue;const o=resolveAct(f,hs,M.mySh[i],cache);if(JSON.stringify(o.rs)!==JSON.stringify(M.myRs[i]))return false}return true}
 function updateVfy(){const e=$('#vfy');if(!e)return;if(M.mode==='cpu'){e.textContent='';return}
  let m=M.cheat===null?'Checking the other fleet…':M.cheat==='invalid'?'⚠ The other fleet layout was invalid.':M.cheat?'✔ Fair game: every reported hit and miss matched the revealed fleet.':'⚠ Some of the opponent\'s reported results don\'t match their revealed fleet.';
@@ -592,9 +595,9 @@ function updCam(dt,now){
  const auto=M.phase==='battle'?(isMyTurn()?'T':'M'):(M.phase==='over'||M.phase==='idle')?'B':'M';
  if(auto!==V.auto){V.auto=auto;V.override=null}
  let want=V.override||auto;if(V.mode==='both')want='B';
- const over=M.phase==='over'&&(V.mode==='auto'||V.mode==='both');
+ const over=M.phase==='over'&&(V.mode==='auto'||V.mode==='both')&&!(V.mode==='auto'&&V.holds.some(h=>h.until>now));
  if(over)want='B';
- V.holds=V.holds.filter(h=>h.until>now);const hd=V.holds.find(h=>h.from<=now);if(hd&&!over&&V.mode!=='both'&&V.mode!=='orbit'&&M.phase==='battle')want=hd.b;
+ V.holds=V.holds.filter(h=>h.until>now);const hd=V.holds.find(h=>h.from<=now);if(hd&&!over&&V.mode!=='both'&&V.mode!=='orbit'&&(M.phase==='battle'||M.phase==='over'))want=hd.b;
  V.want=want;
  const vf=cam.fov*Math.PI/180,hf=2*Math.atan(Math.tan(vf/2)*cam.aspect),halfW=want==='B'?13.8:6.5;
  let d=Math.max(halfW/Math.tan(hf/2),7/Math.tan(vf/2))*1.06;
@@ -642,7 +645,7 @@ function draw3(t){
  hlH.visible=bt&&isMyTurn()&&!V.touch&&V.hovT>=0&&V.hovT!==M.aim&&M.tgt[V.hovT]===0;if(hlH.visible){const p=cellPos('T',V.hovT);hlH.position.set(p.x,.16,p.z)}
  updCam(rdt,now);
  const tag=V.want==='T'?'Enemy waters · '+opp.nick:V.want==='M'?'Your harbour · '+nick:'Galle Harbour';if(tag!==V.tagTxt){V.tagTxt=tag;$('#tag').textContent=tag}
- const vb=$('#vbtn'),showB=(bt||M.phase==='over')&&(V.mode==='auto'||V.mode==='top'),bx=V.want==='T'?'👁 View your harbour':'👁 View enemy waters';vb.hidden=!showB;if(bx!==V.btnTxt){V.btnTxt=bx;vb.textContent=bx}
+ $('#skbtn').hidden=!(M.phase==='over'&&M.rsShown!==M.id);const vb=$('#vbtn'),showB=(bt||M.phase==='over')&&(V.mode==='auto'||V.mode==='top'),bx=V.want==='T'?'👁 View your harbour':'👁 View enemy waters';vb.hidden=!showB;if(bx!==V.btnTxt){V.btnTxt=bx;vb.textContent=bx}
  ren.render(scene,cam)}
 if(V.ok){try{init3()}catch(e){V.ok=false;console.error(e)}}
 if(!V.ok)$('#stage').insertAdjacentHTML('beforeend','<div class="nogl">3D could not start on this device (WebGL or the 3D library is unavailable). Try another browser.</div>');
@@ -652,6 +655,7 @@ const MODES=[['auto','📷 Auto'],['top','📷 Top-down'],['both','📷 Both boa
 function camBtn(){$('#cbtn').textContent=MODES.find(m=>m[0]===V.mode)[1];$('#shbtn').textContent='🎬 Shell cam: '+(V.shellOn?'on':'off');$('#cinbtn').textContent='🎞 Cinematic: '+(V.cin?'on':'off')}
 $('#cbtn').addEventListener('click',()=>{au();const i=MODES.findIndex(m=>m[0]===V.mode);V.mode=MODES[(i+1)%MODES.length][0];V.override=null;V.orb={az:0,el:.9,zoom:1};camBtn()});
 $('#shbtn').addEventListener('click',()=>{au();V.shellOn=!V.shellOn;camBtn()});
+$('#skbtn').addEventListener('click',()=>{au();showResultOnce()});
 $('#cinbtn').addEventListener('click',()=>{au();V.cin=!V.cin;if(!V.cin)$('#stage').classList.remove('cin');camBtn()});
 camBtn();
 
